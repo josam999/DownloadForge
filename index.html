@@ -230,7 +230,8 @@ footer a{color:#7f90aa}
 </div>
 
 <script>
-const API = 'https://mediaforge-api-th5n.onrender.com';
+const API = 'https://downloadforge-resolver.josami0001.workers.dev';
+const ENGINE = 'https://mediaforge-api-th5n.onrender.com';
 const $ = (id) => document.getElementById(id);
 const el = { url:$('url'), go:$('go'), hint:$('hint'), result:$('result'), list:$('list'),
   title:$('title'), sub2:$('sub2'), thumb:$('thumb'), note:$('note'), tabs:$('tabs'),
@@ -391,7 +392,7 @@ async function poll() {
   } catch { /* keep polling */ }
 }
 
-const fileUrl = () => API + '/api/file/' + current;
+const fileUrl = () => ENGINE + '/api/file/' + current;
 
 async function beginDownload() {
   if (!current) return;
@@ -444,7 +445,7 @@ el.dlalt.addEventListener('click', async (e) => {
 });
 
 // wake the free host as soon as the page opens
-fetch(API + '/', { cache:'no-store' }).catch(() => {});
+fetch(ENGINE + '/health', { cache:'no-store' }).catch(() => {});
 
 /* Install: use the browser's own prompt when it offers one, otherwise explain. */
 (function () {

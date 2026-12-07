@@ -210,8 +210,9 @@ footer a{color:#7f90aa}
       <div class="row"><b id="stage">Preparing</b><span id="pct">0%</span></div>
       <div class="bar"><i id="fill"></i></div>
       <p class="note" id="jmeta" style="margin:0 0 12px"></p>
-      <a class="btn hidden" id="dl" href="#" download target="_blank" rel="noopener">Download file</a>
-      <p class="note hidden" id="dltip">If the download does not start, tap the button again, or long-press it and choose "Download link".</p>
+      <button class="btn hidden" id="dl" type="button">Download file</button>
+      <p class="note hidden" id="dltip">Your browser takes over the transfer and shows it in its downloads. If nothing starts, tap the button once more, or use the backup link below.</p>
+      <a class="note hidden" id="dlalt" href="#">Backup: save it through the page</a>
       <button class="ghost hidden" id="retry" type="button">Try again</button>
     </section>
   </main>
@@ -228,7 +229,7 @@ const $ = (id) => document.getElementById(id);
 const el = { url:$('url'), go:$('go'), hint:$('hint'), result:$('result'), list:$('list'),
   title:$('title'), sub2:$('sub2'), thumb:$('thumb'), note:$('note'), tabs:$('tabs'),
   job:$('job'), stage:$('stage'), pct:$('pct'), fill:$('fill'), jmeta:$('jmeta'), dl:$('dl'),
-  dltip:$('dltip'), retry:$('retry') };
+  dltip:$('dltip'), dlalt:$('dlalt'), retry:$('retry') };
 
 let info = null, tab = 'video', timer = null, current = null, lastPick = null, slow = null;
 const english = (m) => (/[^\x00-\x7F]/.test(String(m || '')) ? '' : String(m || ''));
@@ -331,8 +332,18 @@ async function start(item) {
     timer = setInterval(poll, 1500);
     el.job.scrollIntoView({ behavior:'smooth', block:'nearest' });
   } catch (err) {
+    // the free host sleeps when idle; one silent retry covers a cold start
+    try {
+      await new Promise(r => setTimeout(r, 4000));
+      const r2 = await fetch(API + '/api/start', { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ url: info.url, kind: tab, choice: item.id }) });
+      const d2 = await r2.json().catch(() => null);
+      if (r2.ok && d2 && d2.job) { current = d2.job; poll(); timer = setInterval(poll, 1500); return; }
+    } catch {}
     el.stage.textContent = 'Failed';
-    el.jmeta.textContent = String(err.message || err);
+    el.jmeta.textContent = /Failed to fetch|NetworkError/i.test(String(err.message || err))
+      ? 'Could not reach the server. It sleeps when idle; tap Try again.'
+      : String(err.message || err);
   }
 }
 
@@ -354,10 +365,9 @@ async function poll() {
       el.fill.style.width = '100%'; el.pct.textContent = '100%';
       el.stage.textContent = 'Ready';
       el.jmeta.textContent = (j.filename || 'file') + ' · ' + fmtSize(j.size);
-      el.dl.href = API + '/api/file/' + current;
-      el.dl.setAttribute('download', j.filename || 'download');
       el.dl.classList.remove('hidden');
       el.dltip.classList.remove('hidden');
+      el.dlalt.classList.add('hidden');
     }
     if (j.stage === 'error') {
       clearInterval(timer);
@@ -367,6 +377,61 @@ async function poll() {
     }
   } catch { /* keep polling */ }
 }
+
+const fileUrl = () => API + '/api/file/' + current;
+
+async function beginDownload() {
+  if (!current) return;
+  const url = fileUrl();
+  el.dl.disabled = true;
+  el.dl.textContent = 'Checking…';
+  // ask for the first byte: cheap, and proves the file is still on the server
+  let ready = 'unknown';
+  try {
+    const h = await fetch(url, { cache:'no-store', headers:{ Range:'bytes=0-0' } });
+    ready = h.ok ? true : false;
+  } catch { ready = 'unknown'; }   // a blocked check must not block the download
+  el.dl.disabled = false;
+  el.dl.textContent = 'Download file';
+  if (ready === false) {
+    el.stage.textContent = 'That did not work';
+    el.jmeta.textContent = 'The file is not ready on the server any more. Tap Try again to prepare it again.';
+    el.retry.classList.remove('hidden');
+    return;
+  }
+  el.dlalt.href = url;
+  el.dlalt.classList.remove('hidden');
+  // a real navigation, not a blob: the phone's own download manager owns the transfer
+  window.location.assign(url);
+}
+
+el.dl.addEventListener('click', beginDownload);
+
+el.dlalt.addEventListener('click', async (e) => {
+  e.preventDefault();
+  if (!current) return;
+  const url = fileUrl();
+  el.dlalt.textContent = 'Saving…';
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('not ready');
+    const blob = await r.blob();
+    const a = document.createElement('a');
+    const objUrl = URL.createObjectURL(blob);
+    a.href = objUrl;
+    a.download = String(el.jmeta.textContent || 'download').split(' · ')[0] || 'download';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(objUrl), 60000);
+    el.dlalt.textContent = 'Saved through the page';
+  } catch {
+    el.dlalt.textContent = 'Backup: save it through the page';
+    el.jmeta.textContent = 'That route did not work either. Tap Try again to prepare the file again.';
+    el.retry.classList.remove('hidden');
+  }
+});
+
+// wake the free host as soon as the page opens
+fetch(API + '/', { cache:'no-store' }).catch(() => {});
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});

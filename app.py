@@ -3,6 +3,7 @@
 Runs yt-dlp + ffmpeg behind a small HTTP API used by the MediaForge web app.
 Every size the API reports comes from the exact streams it will download.
 """
+import ipaddress
 import json
 import os
 import re
@@ -14,6 +15,8 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
+import urllib.parse
+import urllib.request
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -102,15 +105,53 @@ def extract_any(url: str, extra: Optional[Dict[str, Any]] = None,
     raise RuntimeError("فشل استخراج البيانات")
 
 
+ALLOWED_HOSTS = (
+    "youtube.com", "youtu.be", "m.youtube.com", "music.youtube.com",
+    "instagram.com", "tiktok.com", "vm.tiktok.com",
+    "facebook.com", "fb.watch", "fb.com",
+    "x.com", "twitter.com", "t.co",
+    "threads.net", "threads.com", "pinterest.com", "pin.it",
+    "snapchat.com", "vimeo.com", "soundcloud.com", "dailymotion.com",
+    "dai.ly", "twitch.tv", "reddit.com", "redd.it",
+)
+
+
+def host_allowed(host: str) -> bool:
+    """Only the platforms we actually support. No IP literals, no local names."""
+    host = (host or "").lower().strip(".")
+    if not host or host == "localhost":
+        return False
+    try:
+        ipaddress.ip_address(host)
+        return False
+    except ValueError:
+        pass
+    if host.endswith(".local") or host.endswith(".internal") or host.endswith(".localhost"):
+        return False
+    for dom in ALLOWED_HOSTS:
+        if host == dom or host.endswith("." + dom):
+            return True
+    return False
+
+
 def clean_url(url: str) -> str:
+    """Validate a user-supplied link: http(s) only, allowlisted platform only."""
     url = (url or "").strip()
     if not url:
-        raise HTTPException(status_code=400, detail="رابط فاضي")
+        raise HTTPException(status_code=400, detail="Paste a link first.")
     if len(url) > 2000:
-        raise HTTPException(status_code=400, detail="الرابط طويل أوي")
+        raise HTTPException(status_code=400, detail="That link is too long.")
+    if not re.match(r"^https?://", url, re.I):
+        url = "https://" + url.lstrip("/")
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
-        raise HTTPException(status_code=400, detail="الرابط لازم يبدأ بـ http أو https")
+        raise HTTPException(status_code=400, detail="That does not look like a link.")
+    host = (parsed.hostname or "").lower()
+    if not host_allowed(host):
+        raise HTTPException(status_code=400,
+                            detail="That site is not supported yet. Paste a YouTube, Instagram, "
+                                   "TikTok, Facebook, X, Threads, Pinterest, Snapchat, Vimeo, "
+                                   "SoundCloud, Dailymotion, Twitch or Reddit link.")
     return url
 
 
@@ -309,6 +350,9 @@ def http_text(url: str, headers: Optional[Dict[str, str]] = None, timeout: int =
     hdr = {"User-Agent": UA_BROWSER, "Accept-Language": "en-US,en;q=0.9"}
     hdr.update(headers or {})
     with urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=timeout) as r:
+        final = urllib.parse.urlsplit(r.geturl()).hostname or ""
+        if not host_allowed(final):
+            raise RuntimeError("redirected to a host we do not support")
         return r.read().decode("utf-8", "replace")
 
 
@@ -462,8 +506,15 @@ def health():
     return {"ok": True, "ffmpeg": bool(FFMPEG)}
 
 
+def diag_allowed(token: Optional[str]) -> bool:
+    want = os.environ.get("DIAG_TOKEN")
+    return bool(want) and token == want
+
+
 @app.get("/api/itest")
-def api_itest(v: str = "dQw4w9WgXcQ"):
+def api_itest(v: str = "dQw4w9WgXcQ", token: Optional[str] = None):
+    if not diag_allowed(token):
+        raise HTTPException(status_code=404)
     """Test YouTube's own innertube player API from this host."""
     import urllib.request
     body = json.dumps({
@@ -494,7 +545,9 @@ def api_itest(v: str = "dQw4w9WgXcQ"):
 
 
 @app.get("/api/diag")
-def api_diag(url: str):
+def api_diag(url: str, token: Optional[str] = None):
+    if not diag_allowed(token):
+        raise HTTPException(status_code=404)
     """Report what each YouTube client does from this server's IP."""
     url = clean_url(url)
     out = {"version": APP_VERSION, "clients": []}
@@ -838,13 +891,14 @@ def api_start(payload: Dict[str, Any]):
         raise HTTPException(status_code=400, detail="جودة غير معروفة")
     if kind == "audio" and not re.fullmatch(r"native|mp3-\d{2,3}|m4a-\d{2,3}", choice):
         raise HTTPException(status_code=400, detail="صيغة غير معروفة")
+    # check and reserve in one lock, so parallel requests cannot overshoot the cap
     with LOCK:
         active = sum(1 for j in JOBS.values() if j.get("stage") in
                      ("queued", "preparing", "downloading", "processing"))
-    if active >= 3:
-        raise HTTPException(status_code=429, detail="فيه 3 تحميلات شغالة بالفعل. استنى شوية.")
-    job_id = uuid.uuid4().hex[:16]
-    with LOCK:
+        if active >= 3:
+            raise HTTPException(status_code=429,
+                                detail="Three downloads are already running. Try again in a moment.")
+        job_id = uuid.uuid4().hex[:16]
         JOBS[job_id] = {"id": job_id, "stage": "queued", "progress": 0.0,
                         "created": time.time(), "kind": kind, "choice": choice}
     try:

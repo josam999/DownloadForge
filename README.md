@@ -4,24 +4,24 @@ Paste a video link, pick a quality, get the file. Video or audio only, with the 
 
 Live app: **https://josam999.github.io/DownloadForge/**
 
-<!-- keywords: youtube downloader, video downloader, audio extractor, mp3 converter, yt-dlp, pwa, javascript, fastapi, cloudflare worker, github pages -->
-
 ## What it does
 
-- Reads a YouTube link and lists every available quality (144p up to 2160p) and every audio track.
-- Shows the exact byte size of each option, straight from the video source.
+- Reads a link from YouTube, Instagram, TikTok, Facebook, X, Twitch clips or SoundCloud and lists the renditions that link really offers, with the byte size of each one where the source gives one.
+- Adds converted 720p, 480p and 360p options when a source ships only one or two renditions, and labels them "converted" so they never look like something the site offered.
 - Joins video and sound on the server so the finished file plays anywhere, or converts the audio to MP3.
-- Installable on a phone: "Add to Home screen" gives a full-screen app, and the Download button hands the file to the browser's own download manager, so the transfer and its progress notification come from Chrome rather than from the page.
+- Installable on a phone and on a desktop: the browser's own install prompt is offered in the page, and the Download button hands the file to the browser's download manager, so the transfer and its progress notification come from Chrome rather than from the page.
 
 ## How it works
 
 The chain has three parts, each doing the one job the others cannot:
 
-1. **The page** (`index.html`, `manifest.webmanifest`, `sw.js`) is plain HTML, CSS and JavaScript, served by GitHub Pages. It only talks to the API and draws the result.
-2. **The resolver** is a Cloudflare Worker (`downloadforge-resolver`). YouTube refuses the player API to datacenter addresses, and it refuses cross-origin calls from a browser, so the Worker is the one place that can ask YouTube for the format list. It answers with exact sizes and direct stream URLs, and it can also relay bytes.
+1. **The page** (`index.html`, `manifest.webmanifest`, `sw.js`) is plain HTML, CSS and JavaScript, served by GitHub Pages. It draws the result and holds no secrets.
+2. **The resolver** is a Cloudflare Worker (`downloadforge-resolver`). YouTube refuses the player API to datacenter addresses, and it refuses cross-origin calls from a browser, so the Worker is the one place that can ask YouTube for the format list. It answers with exact sizes and direct stream URLs, it can relay bytes, and it is also the only caller allowed to talk to the engine.
 3. **The engine** (`app.py`, `yt_inner.py`) is a FastAPI service on Render with ffmpeg. It pulls the chosen video and audio streams, muxes them, converts MP3 when asked, and serves the finished file. Finished files are deleted after an hour.
 
 Streams are fetched in byte ranges. A single long request to the video CDN crawls at a couple of hundred kilobytes a second; ranged requests come back at tens of megabytes a second, which is the difference between a four minute download and a four second one.
+
+The engine is not publicly usable. Every `/api` call must carry a key that only the Worker holds, the Worker only answers requests whose origin is the page, and requests are rate limited per address. The one exception is the finished file: a browser's download manager cannot attach headers, so `/api/file/<job id>` is open to whoever holds the random 32-character id, and that file is deleted an hour after it is made.
 
 ## Running it yourself
 
@@ -32,23 +32,21 @@ pip install -r requirements.txt
 uvicorn app:app --host 0.0.0.0 --port 8000
 ```
 
-`GET /api/info?url=<video url>` lists the formats, `POST /api/start` begins a job, `GET /api/job/<id>` reports progress, `GET /api/file/<id>` serves the finished file.
+`GET /api/info?url=` lists the formats, `POST /api/start` begins a job, `GET /api/job/` reports progress, `GET /api/file/` serves the finished file. Set `API_KEY` to the shared key and `ALLOWED_ORIGINS` to your own page origin.
 
-The resolver is a single Worker script: it proxies `youtubei/v1/player` with the Android VR client and streams `googlevideo` URLs through `/dl`. Point `YT_PROXY` at your own Worker if you deploy your own copy.
+The resolver is a single Worker script: it proxies `youtubei/v1/player` with several clients and streams `googlevideo` URLs through `/dl`. It also proxies `/api/*` to the engine with the shared key.
 
-The page is static: open `index.html`, or set the `API` constant at the top of the script to your own engine URL.
+The page is static: open `index.html`, or change the `API` constant (the Worker) and the `ENGINE` constant (the engine) at the top of the script.
 
 ## Honest limits
 
+- **These sites work today:** YouTube, Instagram, TikTok, Facebook, X, Twitch clips, and SoundCloud (audio only).
+- **These do not work, and say so:** Vimeo and Reddit need an account login; Dailymotion's CDN refuses anything that is not their own player; Threads and Pinterest serve video only to signed-in sessions. Snapchat Spotlight has not been tested. Each of them answers with one plain sentence instead of a broken button.
 - **Speed depends on the CDN, not on the app.** Ranged fetches are fast, but a very large 2160p file still takes a while on a slow connection.
-- **The engine sleeps.** Render's free instance spins down after 15 minutes idle and takes up to a minute to wake, so the first request after a pause is slow. Jobs live in memory: a restart loses a job that has not been downloaded yet.
+- **Converted renditions are slow.** They are made by ffmpeg on a free instance: a 38-second clip takes about four minutes to reach 360p. Sizes the source already has are fast.
+- **The engine sleeps.** Render's free instance spins down after 15 minutes idle and takes up to a minute to wake, so the first request after a pause is slow. Jobs live in memory: a restart loses a job that has not been downloaded yet, and the page says so and offers a retry.
 - **One file at a time is realistic on the free tier.** The instance has 512 MB of memory; 2160p downloads are near that ceiling.
-- **Sizes marked ≈ are calculated, not read.** MP3 sizes come from bitrate × duration. Video sizes are exact stream sizes plus the muxed audio.
-- **The phone path is the least proven.** The download handoff is checked from a desktop browser and against the file endpoint with an Android user agent; it has not yet been confirmed on a physical phone.
-- **YouTube only for now.** Other sites fall back to yt-dlp, but YouTube is the path that is tested end to end.
+- **Sizes marked ≈ are calculated, not read.** MP3 sizes come from bitrate × duration, and a converted rendition's size comes from its target bitrate.
+- **The phone path is checked, not proven.** It has been run end to end in a 390-pixel-wide browser session against the live file endpoint, but not yet on a physical phone.
 - **Nothing is stored.** Files are deleted from the server an hour after they are made, and there are no accounts, no history and no tracking.
 - **Personal use.** Download what you have the right to download.
-
-## Stack
-
-JavaScript, HTML, CSS, a service worker and a web manifest on the front end; FastAPI, yt-dlp and ffmpeg on the back end; a Cloudflare Worker for the resolver; GitHub Pages and Render for hosting.

@@ -315,20 +315,16 @@ def generated_video_options(heights, duration: int = 0,
     """
     have = {int(h) for h in (heights or []) if h}
     top = max(have) if have else 0
-    # A re-encode cannot carry more detail than the source had, so the estimate
-    # never claims more bitrate than the source stream itself uses.
-    src_kbps = (float(source_bytes) * 8.0 / duration / 1000.0) if (source_bytes and duration) else 0.0
     out: List[Dict[str, Any]] = []
     for h in GEN_HEIGHTS:
         if h in have or (top and h >= top):
             continue
-        kbps = float(GEN_KBPS[h] + 128)
-        if src_kbps:
-            kbps = min(kbps, max(250.0, src_kbps))
-        size = int(kbps * 1000 / 8 * duration) if duration else None
+        # A converted file's size is only known once ffmpeg has made it, and any
+        # per-resolution guess is both wrong and identical across heights. So no
+        # number is claimed here; the measured size is shown when it is ready.
         out.append({
             "id": f"g{h}", "label": f"{h}p · converted", "height": h, "ext": "mp4",
-            "size": size, "approx": True, "generated": True, "codec": "h264",
+            "size": None, "approx": True, "generated": True, "codec": "h264",
         })
     return out
 

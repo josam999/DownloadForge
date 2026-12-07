@@ -328,6 +328,10 @@ function render() {
     ? ('Video and sound are joined on the server, so the file you get plays everywhere.'
        + (hasConv
           ? ' A converted file\'s size is only known once it has been made, so those options show no size until they are ready, and then it is the real one.'
+             + (items.some(it => it.upscaled)
+                ? ' A converted size above what the video itself has adds no extra detail.'
+                : '')
+
           : '')
        + (hasConv && dur > 600
           ? ' A conversion of a video this long takes a long time on the free server; a size the site already has is much faster.'

@@ -205,17 +205,27 @@ def clean_url(url: str) -> str:
 
 
 def ytdlp_message(exc: Exception) -> str:
+    """One readable English sentence, whatever yt-dlp threw."""
     msg = re.sub(r"\x1b\[[0-9;]*m", "", str(exc))
     low = msg.lower()
     if "sign in to confirm" in low or "not a bot" in low:
-        return "الموقع رفض الطلب من السيرفر (بيشتبه إنه بوت). جرّب تاني بعد شوية."
-    if "unsupported url" in low:
-        return "الرابط ده مش مدعوم."
-    if "private video" in low or "unavailable" in low or "removed" in low:
-        return "المحتوى مش متاح (خاص أو محذوف أو محظور في بلد السيرفر)."
+        return "The site refused the server's request as automated traffic. Try again in a little while."
+    if "unsupported url" in low or "no suitable extractor" in low:
+        return "That link is not supported yet."
+    if "logged-in" in low or "logged in" in low or "authentication is required" in low \
+            or "cookies-from-browser" in low or "login required" in low:
+        return "That link needs an account login, and DownloadForge never signs in anywhere. A link that plays for anyone works better."
+    if "no video formats found" in low:
+        return "The site gave the server nothing to download for that link. A link that plays for anyone works better."
+    if "impersonat" in low:
+        return "The site blocked the server's request. Try again in a little while."
+    if "private video" in low or "unavailable" in low or "removed" in low or "404" in low:
+        return "That content is not available (private, deleted, or blocked in the server's country)."
     if "age" in low and "confirm" in low:
-        return "المحتوى محتاج تسجيل دخول للتحقق من السن."
-    return "مش قادر أقرا الرابط: " + msg[:280]
+        return "That content needs a sign-in to confirm age."
+    if "duration" in low or "too long" in low:
+        return "That video is longer than the 4-hour limit."
+    return "That link could not be read. Try a different link."
 
 
 def resolve(ydl: "yt_dlp.YoutubeDL", info: Dict[str, Any], fmt: str) -> List[Dict[str, Any]]:
@@ -884,14 +894,14 @@ def _run_job_yt(job_id: str, url: str, kind: str, choice: str):
                 height = choice_height(want)
                 single = [p for p in yt_inner.progressive_options(fs) if p["height"] == height]
                 if not single:
-                    raise RuntimeError("هذه الجودة غير متاحة كملف واحد")
+                    raise RuntimeError("That quality is not offered as a single file for this video.")
                 out_path = d / ("out." + single[0]["single_ext"])
                 yt_inner.fetch(single[0]["single_url"], str(out_path), make_prog(0, 99))
             else:
                 height = choice_height(want)
                 opts = {v["height"]: v for v in yt_inner.video_options(fs, duration)}
                 if height not in opts:
-                    raise RuntimeError("هذه الجودة غير متاحة")
+                    raise RuntimeError("That quality is not available for this video.")
                 v = opts[height]
                 vfile = d / ("v." + v["v_ext"])
                 yt_inner.fetch(v["v_url"], str(vfile), make_prog(0, 55))
@@ -1014,9 +1024,9 @@ def api_start(payload: Dict[str, Any]):
     kind = payload.get("kind")
     choice = str(payload.get("choice", ""))
     if kind not in ("video", "audio"):
-        raise HTTPException(status_code=400, detail="نوع غير معروف")
+        raise HTTPException(status_code=400, detail="Unknown download type.")
     if kind == "video" and not re.fullmatch(r"(v|p|g|d)?\d{1,4}", choice):
-        raise HTTPException(status_code=400, detail="جودة غير معروفة")
+        raise HTTPException(status_code=400, detail="Unknown quality.")
     if kind == "audio" and not re.fullmatch(r"native|mp3-\d{2,3}|m4a-\d{2,3}", choice):
         raise HTTPException(status_code=400, detail="صيغة غير معروفة")
     # check and reserve in one lock, so parallel requests cannot overshoot the cap
@@ -1046,7 +1056,7 @@ def api_job(job_id: str):
     with LOCK:
         job = JOBS.get(job_id)
         if not job:
-            raise HTTPException(status_code=404, detail="مهمة غير موجودة")
+            raise HTTPException(status_code=404, detail="That download no longer exists.")
         return {k: v for k, v in job.items() if k != "path"}
 
 
@@ -1055,10 +1065,10 @@ def api_file(job_id: str):
     with LOCK:
         job = JOBS.get(job_id)
     if not job or job.get("stage") != "done" or not job.get("path"):
-        raise HTTPException(status_code=404, detail="الملف مش جاهز")
+        raise HTTPException(status_code=404, detail="That file is not ready.")
     path = Path(job["path"])
     if not path.exists():
-        raise HTTPException(status_code=410, detail="الملف انتهت صلاحيته")
+        raise HTTPException(status_code=410, detail="That file has expired. Start the download again.")
     return FileResponse(path, media_type="application/octet-stream",
                         filename=job.get("filename") or path.name)
 

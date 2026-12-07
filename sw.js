@@ -1,18 +1,32 @@
-const CACHE = 'downloadforge-v1';
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon-512.png'];
+const CACHE = 'downloadforge-v2';
+const FILES = ['./', './index.html', './manifest.webmanifest'];
+
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
+
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys()
+    .then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+    .then(() => self.clients.claim()));
 });
+
+// Network first for the page itself so a new version lands immediately;
+// cache is only the offline fallback. API calls are never touched.
 self.addEventListener('fetch', (e) => {
-  const u = new URL(e.request.url);
-  if (u.origin !== location.origin) return;            // never touch API calls
-  if (e.request.method !== 'GET') return;
-  e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then((r) => {
-    const copy = r.clone();
-    caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
-    return r;
-  }).catch(() => caches.match('./index.html'))));
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const u = new URL(req.url);
+  if (u.origin !== location.origin) return;
+  e.respondWith((async () => {
+    try {
+      const fresh = await fetch(req, { cache: 'no-store' });
+      const copy = fresh.clone();
+      caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+      return fresh;
+    } catch (err) {
+      const hit = await caches.match(req);
+      return hit || caches.match('./index.html');
+    }
+  })());
 });

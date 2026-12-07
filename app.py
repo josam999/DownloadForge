@@ -525,6 +525,9 @@ def resolve_dailymotion(url: str) -> Optional[Dict[str, Any]]:
             txt = r.read().decode("utf-8", "replace")
     except Exception:  # noqa: BLE001
         txt = ""
+    if not txt.strip():
+        # The CDN refuses non-player clients from a server, so there is nothing we can fetch.
+        return None
     base = master.rsplit("/", 1)[0] + "/"
     lines = [ln.strip() for ln in txt.splitlines()]
     variants: List[Dict[str, Any]] = []

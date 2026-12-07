@@ -113,20 +113,34 @@ def formats(data: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
 
 
 def best_audio(fs: Dict[str, List[Dict[str, Any]]]) -> Optional[Dict[str, Any]]:
-    audio = [a for a in fs["audio"] if a["size"] and a["url"]]
+    audio = [a for a in fs["audio"] if a["url"]]
     if not audio:
         return None
     audio.sort(key=lambda a: (1 if "mp4a" in a["codec"] else 0, a["bitrate"] or 0), reverse=True)
     return audio[0]
 
 
-def video_options(fs: Dict[str, List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
+def _estimate(bitrate, duration) -> Optional[int]:
+    try:
+        if bitrate and duration:
+            return int(float(bitrate) * float(duration) / 8)
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def video_options(fs: Dict[str, List[Dict[str, Any]]],
+                  duration: int = 0) -> List[Dict[str, Any]]:
+    """Every height the source offers. A format without a byte count is kept and
+    its size is estimated from bitrate x duration, so no quality disappears."""
     audio = best_audio(fs)
     by_height: Dict[int, Dict[str, Any]] = {}
     for v in fs["video"]:
         h = v["height"]
-        if not h or not v["size"] or not v["url"]:
+        if not h or not v["url"]:
             continue
+        if not v["size"]:
+            v = {**v, "size": _estimate(v.get("bitrate"), duration)}
         pref = 2 if "avc1" in v["codec"] else (1 if "av01" in v["codec"] else 0)
         cur = by_height.get(h)
         if cur is None or pref > cur["_pref"]:
@@ -134,7 +148,7 @@ def video_options(fs: Dict[str, List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
     opts = []
     for h in sorted(by_height, reverse=True):
         v = by_height[h]
-        size = v["size"] + (audio["size"] if audio else 0)
+        size = (v["size"] + (audio["size"] or 0)) if v["size"] else None
         label = f"{h}p" + (f" {int(v['fps'])}fps" if (v.get("fps") or 0) >= 50 else "")
         opts.append({
             "id": f"v{h}", "label": label, "height": h, "ext": "mp4",
@@ -149,7 +163,7 @@ def video_options(fs: Dict[str, List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
 def progressive_options(fs: Dict[str, List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
     out = []
     for p in sorted(fs["progressive"], key=lambda p: p["height"] or 0, reverse=True):
-        if not p["size"] or not p["url"]:
+        if not p["url"]:
             continue
         out.append({"id": f"p{p['height']}", "label": f"{p['height']}p · one file",
                     "height": p["height"], "ext": p["ext"], "size": p["size"],

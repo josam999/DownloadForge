@@ -7,7 +7,7 @@ Live app: **https://josam999.github.io/DownloadForge/**
 ## What it does
 
 - Reads a link from YouTube, Instagram, TikTok, Facebook, X, Twitch clips or SoundCloud and lists the renditions that link really offers, with the byte size of each one where the source gives one.
-- Adds converted 720p, 480p and 360p options when a source ships only one or two renditions, and labels them "converted" so they never look like something the site offered.
+- Shows exactly four video qualities - 360p, 480p, 1080p and 2160p (4K). When the source ships a file at that height you get that file with its exact size; when it does not, the option is a converted rendition, labelled "converted", so it never looks like something the site offered.
 - Joins video and sound on the server so the finished file plays anywhere, or converts the audio to MP3.
 - Installable on a phone and on a desktop: the browser's own install prompt is offered in the page, and the Download button hands the file to the browser's download manager, so the transfer and its progress notification come from Chrome rather than from the page.
 

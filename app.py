@@ -173,6 +173,31 @@ def best_audio_format(info) -> Optional[str]:
     return best[1]["format_id"] if best else None
 
 
+GEN_HEIGHTS = (720, 480, 360)
+GEN_KBPS = {720: 2000, 480: 1200, 360: 800}
+
+
+def generated_video_options(heights, duration: int = 0) -> List[Dict[str, Any]]:
+    """720p, 480p and 360p even when the source only ships one or two renditions.
+
+    These are produced by ffmpeg from whatever the source does have, so they are
+    labelled "converted" and never look like something the source offered.
+    """
+    have = {int(h) for h in (heights or []) if h}
+    top = max(have) if have else 0
+    out: List[Dict[str, Any]] = []
+    for h in GEN_HEIGHTS:
+        if h in have or (top and h >= top):
+            continue
+        kbps = GEN_KBPS[h] + 128
+        size = int(kbps * 1000 / 8 * duration) if duration else None
+        out.append({
+            "id": f"g{h}", "label": f"{h}p · converted", "height": h, "ext": "mp4",
+            "size": size, "approx": True, "generated": True, "codec": "h264",
+        })
+    return out
+
+
 def build_video_options(ydl, info) -> List[Dict[str, Any]]:
     heights = sorted({f.get("height") for f in (info.get("formats") or [])
                       if f.get("vcodec") not in (None, "none") and f.get("height")}, reverse=True)
@@ -262,6 +287,12 @@ def build_audio_options(ydl, info) -> List[Dict[str, Any]]:
             "id": "m4a-128", "label": "M4A · 128 kbps", "ext": "m4a", "bitrate": 128,
             "size": int(duration * 128 * 125), "approx": True, "format": "ba/b",
         })
+    else:
+        for kbps in (320, 192, 128):
+            out.append({
+                "id": f"mp3-{kbps}", "label": f"MP3 · {kbps} kbps · converted", "ext": "mp3",
+                "bitrate": kbps, "size": None, "approx": True, "format": "ba/b",
+            })
     return out
 
 
@@ -393,6 +424,7 @@ def api_info(url: str):
             if duration and duration > MAX_DURATION_S:
                 raise HTTPException(status_code=413, detail="الفيديو أطول من 4 ساعات.")
             video = build_video_options(ydl, info)
+            video += generated_video_options([v.get("height") for v in video], duration)
             audio = build_audio_options(ydl, info)
     except HTTPException:
         raise
@@ -445,6 +477,7 @@ def _run_job(job_id: str, url: str, kind: str, choice: str):
     opts["progress_hooks"] = [hook]
     opts["outtmpl"] = str(d / "%(title).100B.%(ext)s")
 
+    gen_height = 0
     try:
         _set(job_id, stage="preparing", progress=0.0, started=time.time())
         info, client = extract_any(url)
@@ -452,12 +485,20 @@ def _run_job(job_id: str, url: str, kind: str, choice: str):
             opts["extractor_args"] = {"youtube": {"player_client": [client]}}
         with yt_dlp.YoutubeDL(base_opts()) as ydl:
             if kind == "video":
-                height = choice_height(choice)
+                want = str(choice)
                 vids = {v["height"]: v for v in build_video_options(ydl, info)}
-                if height not in vids:
-                    raise RuntimeError("الجودة دي مش متاحة للرابط ده")
-                opts["format"] = vids[height]["format"]
-                opts["merge_output_format"] = "mp4"
+                if want.startswith("g"):
+                    # a rendition we make ourselves: fetch the best the source has
+                    gen_height = choice_height(want)
+                    src = max(vids.values(), key=lambda v: v["height"]) if vids else None
+                    opts["format"] = src["format"] if src else "bv*+ba/b"
+                    opts["merge_output_format"] = "mp4"
+                else:
+                    height = choice_height(want)
+                    if height not in vids:
+                        raise RuntimeError("That quality is not available for this link.")
+                    opts["format"] = vids[height]["format"]
+                    opts["merge_output_format"] = "mp4"
             else:
                 if choice == "native":
                     opts["format"] = "ba[ext=m4a]/ba[ext=webm]/ba"
@@ -479,13 +520,23 @@ def _run_job(job_id: str, url: str, kind: str, choice: str):
         if not files:
             raise RuntimeError("مفيش ملف اتكون")
         out = max(files, key=lambda p: p.stat().st_size)
+        if gen_height:
+            _set(job_id, stage="processing", progress=99.0)
+            scaled = d / "converted.mp4"
+            subprocess.run([FFMPEG + "/ffmpeg", "-y", "-loglevel", "error", "-i", str(out),
+                            "-vf", f"scale=-2:{gen_height}",
+                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                            "-c:a", "aac", "-b:a", "128k",
+                            "-movflags", "+faststart", str(scaled)],
+                           check=True, capture_output=True, timeout=1800)
+            out = scaled
         size = out.stat().st_size
         if size > MAX_BYTES:
-            raise RuntimeError("الملف أكبر من 1.4 جيجا.")
+            raise RuntimeError("The file is bigger than 1.4 GB.")
         safe = re.sub(r"[\\/:*?\"<>|\n\r\t]+", "_", title)[:80].strip() or "media"
+        name = f"{safe} ({gen_height}p converted).mp4" if gen_height else f"{safe}.{out.suffix.lstrip('.')}"
         _set(job_id, stage="done", progress=100.0, path=str(out),
-             filename=f"{safe}.{out.suffix.lstrip('.')}", size=size,
-             finished=time.time(), speed=None, eta=None)
+             filename=name, size=size, finished=time.time(), speed=None, eta=None)
     except Exception as exc:  # noqa: BLE001
         _set(job_id, stage="error", error=friendly_error(exc), finished=time.time())
 
@@ -586,7 +637,7 @@ def api_start(payload: Dict[str, Any]):
     choice = str(payload.get("choice", ""))
     if kind not in ("video", "audio"):
         raise HTTPException(status_code=400, detail="نوع غير معروف")
-    if kind == "video" and not re.fullmatch(r"(v|p)?\d{3,4}", choice):
+    if kind == "video" and not re.fullmatch(r"(v|p|g)?\d{3,4}", choice):
         raise HTTPException(status_code=400, detail="جودة غير معروفة")
     if kind == "audio" and not re.fullmatch(r"native|mp3-\d{2,3}|m4a-\d{2,3}", choice):
         raise HTTPException(status_code=400, detail="صيغة غير معروفة")

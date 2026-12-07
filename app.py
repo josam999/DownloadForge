@@ -314,11 +314,13 @@ def _target_label(h: int) -> str:
 
 
 def finalize_video_options(options: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Exactly 360p, 480p, 1080p and 2160p, using the source's own file where it has
-    one and a converted one where it does not.
+    """The four standard heights (360p, 480p, 1080p, 2160p) that the source can reach,
+    plus the source's own best rendition when its height is not one of them, so a
+    720p source still shows 720p as an exact file.
 
-    Never invents a height above the best the source actually has: an upscaled 4K
-    label would be a lie even with "converted" next to it.
+    Nothing above what the source actually has: an upscaled option would add no detail,
+    make a bigger file and burn CPU for it. Heights that are missing below the source's
+    own best become converted renditions, with no size until the file is made.
     """
     by_height: Dict[int, Dict[str, Any]] = {}
     for v in options or []:
@@ -330,19 +332,22 @@ def finalize_video_options(options: List[Dict[str, Any]]) -> List[Dict[str, Any]
         # Prefer a real video stream over a progressive "one file" rendition.
         if cur is None or (str(cur.get("id", "")).startswith("p") and not str(v.get("id", "")).startswith("p")):
             by_height[h] = v
-    best = max(by_height) if by_height else 0
+    if not by_height:
+        return []
+    best = max(by_height)
+    wanted = {h for h in TARGET_HEIGHTS if h <= best}
+    wanted.add(best)
     out: List[Dict[str, Any]] = []
-    for h in TARGET_HEIGHTS:
+    for h in sorted(wanted, reverse=True):
         v = by_height.get(h)
         if v is not None:
             out.append({**v, "label": _target_label(h)})
             continue
-        if best:
-            out.append({
-                "id": f"g{h}", "label": _target_label(h) + " · converted", "height": h,
-                "ext": "mp4", "size": None, "approx": True, "generated": True,
-                "upscaled": h > best, "codec": "h264",
-            })
+        out.append({
+            "id": f"g{h}", "label": _target_label(h) + " · converted", "height": h,
+            "ext": "mp4", "size": None, "approx": True, "generated": True,
+            "codec": "h264",
+        })
     return out
 
 

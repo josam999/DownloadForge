@@ -306,7 +306,8 @@ def ffmpeg_progress(job_id: str, args: List[str], total_s: float = 0.0,
         raise RuntimeError("ffmpeg failed: " + err.strip()[:200])
 
 
-def generated_video_options(heights, duration: int = 0) -> List[Dict[str, Any]]:
+def generated_video_options(heights, duration: int = 0,
+                            source_bytes: Optional[int] = None) -> List[Dict[str, Any]]:
     """720p, 480p and 360p even when the source only ships one or two renditions.
 
     These are produced by ffmpeg from whatever the source does have, so they are
@@ -314,11 +315,16 @@ def generated_video_options(heights, duration: int = 0) -> List[Dict[str, Any]]:
     """
     have = {int(h) for h in (heights or []) if h}
     top = max(have) if have else 0
+    # A re-encode cannot carry more detail than the source had, so the estimate
+    # never claims more bitrate than the source stream itself uses.
+    src_kbps = (float(source_bytes) * 8.0 / duration / 1000.0) if (source_bytes and duration) else 0.0
     out: List[Dict[str, Any]] = []
     for h in GEN_HEIGHTS:
         if h in have or (top and h >= top):
             continue
-        kbps = GEN_KBPS[h] + 128
+        kbps = float(GEN_KBPS[h] + 128)
+        if src_kbps:
+            kbps = min(kbps, max(250.0, src_kbps))
         size = int(kbps * 1000 / 8 * duration) if duration else None
         out.append({
             "id": f"g{h}", "label": f"{h}p · converted", "height": h, "ext": "mp4",
@@ -401,7 +407,7 @@ def build_audio_options(ydl, info) -> List[Dict[str, Any]]:
         ext = native[0].get("ext") or "m4a"
         abr = native[0].get("abr") or 0
         out.append({
-            "id": "native", "label": f"صوت {ext} زي ما هو (من غير إعادة ترميز)",
+            "id": "native", "label": f"{ext} audio · as-is (no re-encode)",
             "ext": ext, "bitrate": int(abr) if abr else None,
             "size": size, "approx": not known, "format": "ba[ext=m4a]/ba[ext=webm]/ba",
         })
@@ -623,7 +629,8 @@ def direct_options(info: Dict[str, Any], duration: int = 0) -> List[Dict[str, An
         out.append({"id": "d" + str(idx), "label": v.get("label") or "mp4", "height": h,
                     "ext": v.get("ext") or "mp4", "size": v.get("size"),
                     "approx": bool(v.get("approx")) or not bool(v.get("size")), "direct": True})
-    out += generated_video_options(heights, duration)
+    known = [int(v["size"]) for v in (info.get("video") or []) if v.get("size")]
+    out += generated_video_options(heights, duration, max(known) if known else None)
     return out
 
 # ---------------------------------------------------------------- API
@@ -772,7 +779,9 @@ def api_info(url: str):
             if duration and duration > MAX_DURATION_S:
                 raise HTTPException(status_code=413, detail="الفيديو أطول من 4 ساعات.")
             video = build_video_options(ydl, info)
-            video += generated_video_options([v.get("height") for v in video], duration)
+            known = [int(v["size"]) for v in video if v.get("size") and not v.get("approx")]
+            video += generated_video_options([v.get("height") for v in video], duration,
+                                             max(known) if known else None)
             audio = build_audio_options(ydl, info)
     except HTTPException:
         raise

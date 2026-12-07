@@ -46,7 +46,8 @@ The page is static: open `index.html`, or change the `API` constant (the Worker)
 - **Converted renditions are slow.** They are made by ffmpeg on a free instance: a 38-second clip takes about four minutes to reach 360p. Sizes the source already has are fast.
 - **The engine sleeps.** Render's free instance spins down after 15 minutes idle and takes up to a minute to wake, so the first request after a pause is slow. Jobs live in memory: a restart loses a job that has not been downloaded yet, and the page says so and offers a retry.
 - **One file at a time is realistic on the free tier.** The instance has 512 MB of memory; 2160p downloads are near that ceiling.
-- **Sizes marked ≈ are calculated, not read.** MP3 sizes come from bitrate × duration, and a converted rendition's size comes from its target bitrate.
+- **A size on a chip is the real byte count.** Exact sizes come from the source stream, and the downloaded file matches them byte for byte. MP3 sizes are calculated from a fixed bitrate and duration, so they carry a ≈.
+- **Converted renditions show no size until they are made.** Their real size depends on what the encoder produces, so the page says "size set when it converts" and shows the measured size when the job is ready.
 - **The phone path is checked, not proven.** It has been run end to end in a 390-pixel-wide browser session against the live file endpoint, but not yet on a physical phone.
 - **Nothing is stored.** Files are deleted from the server an hour after they are made, and there are no accounts, no history and no tracking.
 - **Personal use.** Download what you have the right to download.

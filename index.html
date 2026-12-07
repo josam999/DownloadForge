@@ -314,7 +314,9 @@ function render() {
   for (const it of items) {
     const b = document.createElement('button');
     b.className = 'chip'; b.type = 'button';
-    const size = fmtSize(it.size) + (it.approx ? ' ≈' : '');
+    const size = it.generated
+      ? (it.size ? '≈ ' + fmtSize(it.size) + ' estimate' : 'size set when it converts')
+      : fmtSize(it.size) + (it.approx ? ' ≈' : '');
     const extra = it.codec ? it.codec.split('.')[0].toUpperCase() : (it.ext || '').toUpperCase();
     b.innerHTML = '<b>' + it.label + '</b><small>' + size + ' · ' + extra + '</small>';
     b.addEventListener('click', () => start(it));
@@ -324,8 +326,11 @@ function render() {
   const hasConv = items.some(it => it.generated);
   el.note.textContent = tab === 'video'
     ? ('Video and sound are joined on the server, so the file you get plays everywhere.'
+       + (hasConv
+          ? ' Sizes marked ≈ estimate are worked out from the source bitrate: a converted file usually comes out smaller, and its exact size is shown once it is ready.'
+          : '')
        + (hasConv && dur > 600
-          ? ' A converted rendition of a video this long takes a long time on the free server; a size the site already has is much faster.'
+          ? ' A conversion of a video this long takes a long time on the free server; a size the site already has is much faster.'
           : ''))
     : 'MP3 is converted; the M4A/Opus options are the untouched audio track.';
 }

@@ -320,8 +320,13 @@ function render() {
     b.addEventListener('click', () => start(it));
     el.list.appendChild(b);
   }
+  const dur = info.duration || 0;
+  const hasConv = items.some(it => it.generated);
   el.note.textContent = tab === 'video'
-    ? 'Video and sound are joined on the server, so the file you get plays everywhere.'
+    ? ('Video and sound are joined on the server, so the file you get plays everywhere.'
+       + (hasConv && dur > 600
+          ? ' A converted rendition of a video this long takes a long time on the free server; a size the site already has is much faster.'
+          : ''))
     : 'MP3 is converted; the M4A/Opus options are the untouched audio track.';
 }
 
@@ -365,6 +370,13 @@ async function poll() {
   if (!current) return;
   try {
     const r = await fetch(API + '/api/job/' + current);
+    if (r.status === 404) {
+      clearInterval(timer);
+      el.stage.textContent = 'That download is gone';
+      el.jmeta.textContent = 'The server restarted while it was working (the free plan does that). Start it again.';
+      el.retry.classList.remove('hidden');
+      return;
+    }
     const j = await r.json();
     const pct = Math.max(0, Math.min(100, Math.round(j.progress || 0)));
     el.fill.style.width = pct + '%';

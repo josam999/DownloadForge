@@ -337,11 +337,11 @@ def finalize_video_options(options: List[Dict[str, Any]]) -> List[Dict[str, Any]
         if v is not None:
             out.append({**v, "label": _target_label(h)})
             continue
-        if best and h < best:
+        if best:
             out.append({
                 "id": f"g{h}", "label": _target_label(h) + " · converted", "height": h,
                 "ext": "mp4", "size": None, "approx": True, "generated": True,
-                "codec": "h264",
+                "upscaled": h > best, "codec": "h264",
             })
     return out
 

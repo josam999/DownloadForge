@@ -160,6 +160,19 @@ def video_selector(height: int, prefer_h264: bool) -> str:
             f"b[height<={height}]/b")
 
 
+def best_audio_format(info) -> Optional[str]:
+    best = None
+    for f in (info.get("formats") or []):
+        if f.get("acodec") in (None, "none") or f.get("vcodec") not in (None, "none"):
+            continue
+        if not f.get("format_id"):
+            continue
+        key = (1 if f.get("ext") == "m4a" else 0, f.get("abr") or 0)
+        if best is None or key > best[0]:
+            best = (key, f)
+    return best[1]["format_id"] if best else None
+
+
 def build_video_options(ydl, info) -> List[Dict[str, Any]]:
     heights = sorted({f.get("height") for f in (info.get("formats") or [])
                       if f.get("vcodec") not in (None, "none") and f.get("height")}, reverse=True)
@@ -190,6 +203,37 @@ def build_video_options(ydl, info) -> List[Dict[str, Any]]:
             "approx": merged or not known,
             "format": fmt_str,
             "codec": (picked[0].get("vcodec") or "").split(".")[0],
+        })
+    if out:
+        return out
+
+    # Fallback for extractors whose format ids the selectors cannot express
+    # (Instagram, TikTok and friends): list every height straight from the
+    # format list instead of showing nothing.
+    audio_id = best_audio_format(info)
+    by_h: Dict[int, tuple] = {}
+    for f in (info.get("formats") or []):
+        h = f.get("height") or 0
+        if not h or h > 4320 or f.get("vcodec") in (None, "none") or not f.get("format_id"):
+            continue
+        pref = 2 if str(f.get("vcodec") or "").startswith("avc1") else (
+            1 if (f.get("ext") or "") == "mp4" else 0)
+        cur = by_h.get(h)
+        if cur is None or pref > cur[0]:
+            by_h[h] = (pref, f)
+    for h in sorted(by_h, reverse=True):
+        f = by_h[h][1]
+        size = f.get("filesize") or f.get("filesize_approx")
+        fmt = f"{f['format_id']}+{audio_id}" if audio_id else f["format_id"]
+        fps = f.get("fps") or 0
+        label = f"{h}p" + (f" {int(fps)}fps" if fps >= 50 else "")
+        out.append({
+            "id": f"v{h}", "label": label, "height": h,
+            "ext": f.get("ext") or "mp4",
+            "size": int(size) if size else None,
+            "approx": not bool(size),
+            "format": fmt,
+            "codec": str(f.get("vcodec") or "").split(".")[0],
         })
     return out
 

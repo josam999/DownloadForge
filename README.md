@@ -11,7 +11,7 @@ Live app: **https://josam999.github.io/DownloadForge/**
 - Reads a YouTube link and lists every available quality (144p up to 2160p) and every audio track.
 - Shows the exact byte size of each option, straight from the video source.
 - Joins video and sound on the server so the finished file plays anywhere, or converts the audio to MP3.
-- Works on a phone: the page installs to the home screen and the download lands in the phone's Downloads.
+- Installable on a phone: "Add to Home screen" gives a full-screen app, and the Download button hands the file to the browser's own download manager, so the transfer and its progress notification come from Chrome rather than from the page.
 
 ## How it works
 
@@ -44,6 +44,7 @@ The page is static: open `index.html`, or set the `API` constant at the top of t
 - **The engine sleeps.** Render's free instance spins down after 15 minutes idle and takes up to a minute to wake, so the first request after a pause is slow. Jobs live in memory: a restart loses a job that has not been downloaded yet.
 - **One file at a time is realistic on the free tier.** The instance has 512 MB of memory; 2160p downloads are near that ceiling.
 - **Sizes marked ≈ are calculated, not read.** MP3 sizes come from bitrate × duration. Video sizes are exact stream sizes plus the muxed audio.
+- **The phone path is the least proven.** The download handoff is checked from a desktop browser and against the file endpoint with an Android user agent; it has not yet been confirmed on a physical phone.
 - **YouTube only for now.** Other sites fall back to yt-dlp, but YouTube is the path that is tested end to end.
 - **Nothing is stored.** Files are deleted from the server an hour after they are made, and there are no accounts, no history and no tracking.
 - **Personal use.** Download what you have the right to download.
@@ -51,19 +52,3 @@ The page is static: open `index.html`, or set the `API` constant at the top of t
 ## Stack
 
 JavaScript, HTML, CSS, a service worker and a web manifest on the front end; FastAPI, yt-dlp and ffmpeg on the back end; a Cloudflare Worker for the resolver; GitHub Pages and Render for hosting.
-
-## Keywords
-
-video downloader · YouTube video downloader · download in 1080p, 720p, 480p, 360p · audio only MP3 · yt-dlp · FastAPI · Cloudflare Worker · GitHub Pages · Render · installable PWA · تنزيل فيديو من يوتيوب
-
-## More projects by the same developer
-
-Everything here is free, runs in the browser or on your own machine, and is built by [josam999](https://github.com/josam999).
-
-| Project | What it does | Try it |
-| --- | --- | --- |
-| **FrameForge** | Type a script, get a finished short video. One Go binary, runs on a phone in Termux. | [repo](https://github.com/josam999/frameforge) |
-| **CVForge** | Free ATS-friendly CV builder: 24 templates, ATS score, job-ad keyword match, Word and PDF. | [live](https://josam999.github.io/cvforge/) |
-| **FileForge** | Converts files inside the browser: PDF, Word, Excel, images, OCR, PDF tools. Nothing is uploaded. | [live](https://josam999.github.io/fileforge/) |
-| **EngForge** | English course from zero to C2 for Arabic speakers, offline in the browser. | [live](https://josam999.github.io/EngForge/) |
-| **FrenForge** | French course from zero to C2 for Arabic speakers, with recorded audio. | [live](https://josam999.github.io/FrenForge/) |

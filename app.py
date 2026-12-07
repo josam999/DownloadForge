@@ -545,7 +545,7 @@ def api_itest(v: str = "dQw4w9WgXcQ", token: Optional[str] = None):
 
 
 @app.get("/api/diag")
-def api_diag(url: str, token: Optional[str] = None):
+def api_diag(url: str = "", token: Optional[str] = None):
     if not diag_allowed(token):
         raise HTTPException(status_code=404)
     """Report what each YouTube client does from this server's IP."""

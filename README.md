@@ -51,3 +51,19 @@ The page is static: open `index.html`, or set the `API` constant at the top of t
 ## Stack
 
 JavaScript, HTML, CSS, a service worker and a web manifest on the front end; FastAPI, yt-dlp and ffmpeg on the back end; a Cloudflare Worker for the resolver; GitHub Pages and Render for hosting.
+
+## Keywords
+
+video downloader · YouTube video downloader · download in 1080p, 720p, 480p, 360p · audio only MP3 · yt-dlp · FastAPI · Cloudflare Worker · GitHub Pages · Render · installable PWA · تنزيل فيديو من يوتيوب
+
+## More projects by the same developer
+
+Everything here is free, runs in the browser or on your own machine, and is built by [josam999](https://github.com/josam999).
+
+| Project | What it does | Try it |
+| --- | --- | --- |
+| **FrameForge** | Type a script, get a finished short video. One Go binary, runs on a phone in Termux. | [repo](https://github.com/josam999/frameforge) |
+| **CVForge** | Free ATS-friendly CV builder: 24 templates, ATS score, job-ad keyword match, Word and PDF. | [live](https://josam999.github.io/cvforge/) |
+| **FileForge** | Converts files inside the browser: PDF, Word, Excel, images, OCR, PDF tools. Nothing is uploaded. | [live](https://josam999.github.io/fileforge/) |
+| **EngForge** | English course from zero to C2 for Arabic speakers, offline in the browser. | [live](https://josam999.github.io/EngForge/) |
+| **FrenForge** | French course from zero to C2 for Arabic speakers, with recorded audio. | [live](https://josam999.github.io/FrenForge/) |

@@ -17,7 +17,8 @@ from urllib.parse import urlparse
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi import Request
+from fastapi.responses import FileResponse, JSONResponse
 import yt_dlp
 import yt_inner
 
@@ -221,6 +222,36 @@ def build_audio_options(ydl, info) -> List[Dict[str, Any]]:
 
 
 # ---------------------------------------------------------------- API
+TECH_RE = re.compile(
+    r"(Traceback|invalid literal|ValueError|TypeError|KeyError|AttributeError|"
+    r"NoneType|int\(\)|float\(\)|object has no attribute|unexpected keyword)", re.I)
+
+
+def friendly_error(exc: object) -> str:
+    """Never let a raw Python exception reach the page."""
+    msg = re.sub(r"\x1b\[[0-9;]*m", "", str(exc)).strip()
+    if not msg or TECH_RE.search(msg):
+        return ("The server could not prepare this file. "
+                "Try another quality, or a different link.")
+    return msg[:300]
+
+
+def choice_height(choice: object) -> int:
+    """'v1080', 'p360' or '1080' -> 1080, without a raw int() ValueError."""
+    m = re.fullmatch(r"[vp]?(\d{3,4})", str(choice or "").strip())
+    if not m:
+        raise RuntimeError("That quality is not one of the ones offered for this video.")
+    return int(m.group(1))
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception(request: Request, exc: Exception):  # noqa: ANN001
+    return JSONResponse(
+        status_code=500,
+        content={"ok": False, "detail": "The server hit an unexpected problem. Try again in a moment."},
+    )
+
+
 @app.get("/")
 def root():
     return {"service": "MediaForge engine", "version": APP_VERSION, "ffmpeg": bool(FFMPEG)}
@@ -296,7 +327,7 @@ def api_info(url: str):
             duration = int(vd.get("lengthSeconds") or 0)
             if duration > MAX_DURATION_S:
                 raise HTTPException(status_code=413, detail="الفيديو أطول من 4 ساعات.")
-            video = yt_inner.video_options(fs) + yt_inner.progressive_options(fs)
+            video = yt_inner.video_options(fs, duration) + yt_inner.progressive_options(fs)
             video.sort(key=lambda v: v["height"] or 0, reverse=True)
             thumbs = (vd.get("thumbnail") or {}).get("thumbnails") or []
             return {
@@ -377,7 +408,7 @@ def _run_job(job_id: str, url: str, kind: str, choice: str):
             opts["extractor_args"] = {"youtube": {"player_client": [client]}}
         with yt_dlp.YoutubeDL(base_opts()) as ydl:
             if kind == "video":
-                height = int(choice)
+                height = choice_height(choice)
                 vids = {v["height"]: v for v in build_video_options(ydl, info)}
                 if height not in vids:
                     raise RuntimeError("الجودة دي مش متاحة للرابط ده")
@@ -412,8 +443,7 @@ def _run_job(job_id: str, url: str, kind: str, choice: str):
              filename=f"{safe}.{out.suffix.lstrip('.')}", size=size,
              finished=time.time(), speed=None, eta=None)
     except Exception as exc:  # noqa: BLE001
-        msg = re.sub(r"\x1b\[[0-9;]*m", "", str(exc))[:400]
-        _set(job_id, stage="error", error=msg or "فشل التحميل", finished=time.time())
+        _set(job_id, stage="error", error=friendly_error(exc), finished=time.time())
 
 
 def _run_job_yt(job_id: str, url: str, kind: str, choice: str):
@@ -430,6 +460,7 @@ def _run_job_yt(job_id: str, url: str, kind: str, choice: str):
         fs = yt_inner.formats(data)
         vd = data.get("videoDetails") or {}
         title = vd.get("title") or "video"
+        duration = int(vd.get("lengthSeconds") or 0)
 
         audio = yt_inner.best_audio(fs)
 
@@ -446,15 +477,15 @@ def _run_job_yt(job_id: str, url: str, kind: str, choice: str):
         if kind == "video":
             want = str(choice)
             if want.startswith("p"):
-                height = int(want[1:])
+                height = choice_height(want)
                 single = [p for p in yt_inner.progressive_options(fs) if p["height"] == height]
                 if not single:
                     raise RuntimeError("هذه الجودة غير متاحة كملف واحد")
                 out_path = d / ("out." + single[0]["single_ext"])
                 yt_inner.fetch(single[0]["single_url"], str(out_path), make_prog(0, 99))
             else:
-                height = int(want.lstrip("v"))
-                opts = {v["height"]: v for v in yt_inner.video_options(fs)}
+                height = choice_height(want)
+                opts = {v["height"]: v for v in yt_inner.video_options(fs, duration)}
                 if height not in opts:
                     raise RuntimeError("هذه الجودة غير متاحة")
                 v = opts[height]
@@ -493,7 +524,7 @@ def _run_job_yt(job_id: str, url: str, kind: str, choice: str):
 
         if not out_path or not Path(out_path).exists():
             raise RuntimeError("لم يتم إنشاء ملف")
-        size = Path(out_path).stat().st_size
+        size = Path(out_path).stat().st_size if Path(out_path).exists() else None
         if size > MAX_BYTES:
             raise RuntimeError("الملف أكبر من 1.4 جيجا.")
         safe = re.sub(r"[\\/:*?\"<>|\n\r\t]+", "_", title)[:80].strip() or "video"
@@ -501,8 +532,7 @@ def _run_job_yt(job_id: str, url: str, kind: str, choice: str):
              filename=safe + "." + Path(out_path).suffix.lstrip("."), size=size,
              finished=time.time())
     except Exception as exc:  # noqa: BLE001
-        msg = re.sub(r"\x1b\[[0-9;]*m", "", str(exc))[:400]
-        _set(job_id, stage="error", error=msg or "فشل التحميل", finished=time.time())
+        _set(job_id, stage="error", error=friendly_error(exc), finished=time.time())
 
 
 @app.post("/api/start")

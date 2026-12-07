@@ -1,0 +1,568 @@
+"""MediaForge engine: inspect a video link, then prepare video/audio files.
+
+Runs yt-dlp + ffmpeg behind a small HTTP API used by the MediaForge web app.
+Every size the API reports comes from the exact streams it will download.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urlparse
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+import yt_dlp
+import yt_inner
+
+APP_VERSION = "2.0.0"
+WORK = Path(os.environ.get("MEDIAFORGE_WORK", "/tmp/mediaforge"))
+WORK.mkdir(parents=True, exist_ok=True)
+
+MAX_DURATION_S = 4 * 3600            # 4 hours
+MAX_BYTES = 1_400 * 1024 * 1024      # ~1.4 GB
+JOB_TTL_S = 3600                     # finished files live one hour
+
+app = FastAPI(title="MediaForge engine", version=APP_VERSION)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["Content-Disposition"],
+)
+
+
+# ---------------------------------------------------------------- helpers
+def ffmpeg_dir() -> Optional[str]:
+    explicit = os.environ.get("FFMPEG_DIR")
+    if explicit and Path(explicit, "ffmpeg").exists():
+        return explicit
+    found = shutil.which("ffmpeg")
+    if found:
+        return str(Path(found).parent)
+    try:  # imageio-ffmpeg ships a static build
+        import imageio_ffmpeg
+
+        return str(Path(imageio_ffmpeg.get_ffmpeg_exe()).parent)
+    except Exception:
+        return None
+
+
+FFMPEG = ffmpeg_dir()
+
+
+def base_opts() -> Dict[str, Any]:
+    opts: Dict[str, Any] = {
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "nocheckcertificate": True,
+        "retries": 3,
+        "socket_timeout": 30,
+        "geo_bypass": True,
+    }
+    if FFMPEG:
+        opts["ffmpeg_location"] = FFMPEG
+    return opts
+
+
+CLIENTS = [None, "android_vr", "tv", "ios", "mweb"]
+
+
+def extract_any(url: str, extra: Optional[Dict[str, Any]] = None,
+                download: bool = False) -> Tuple[Dict[str, Any], Optional[str]]:
+    """Extract info, retrying with other YouTube clients when one is refused."""
+    last: Optional[Exception] = None
+    for client in CLIENTS:
+        opts = base_opts()
+        if extra:
+            opts.update(extra)
+        if client:
+            opts["extractor_args"] = {"youtube": {"player_client": [client]}}
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(url, download=False)
+            if info.get("entries"):
+                info = info["entries"][0]
+            if info.get("formats"):
+                return info, client
+            last = RuntimeError("no formats returned")
+        except Exception as exc:  # noqa: BLE001
+            last = exc
+    if last:
+        raise last
+    raise RuntimeError("فشل استخراج البيانات")
+
+
+def clean_url(url: str) -> str:
+    url = (url or "").strip()
+    if not url:
+        raise HTTPException(status_code=400, detail="رابط فاضي")
+    if len(url) > 2000:
+        raise HTTPException(status_code=400, detail="الرابط طويل أوي")
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise HTTPException(status_code=400, detail="الرابط لازم يبدأ بـ http أو https")
+    return url
+
+
+def ytdlp_message(exc: Exception) -> str:
+    msg = re.sub(r"\x1b\[[0-9;]*m", "", str(exc))
+    low = msg.lower()
+    if "sign in to confirm" in low or "not a bot" in low:
+        return "الموقع رفض الطلب من السيرفر (بيشتبه إنه بوت). جرّب تاني بعد شوية."
+    if "unsupported url" in low:
+        return "الرابط ده مش مدعوم."
+    if "private video" in low or "unavailable" in low or "removed" in low:
+        return "المحتوى مش متاح (خاص أو محذوف أو محظور في بلد السيرفر)."
+    if "age" in low and "confirm" in low:
+        return "المحتوى محتاج تسجيل دخول للتحقق من السن."
+    return "مش قادر أقرا الرابط: " + msg[:280]
+
+
+def resolve(ydl: "yt_dlp.YoutubeDL", info: Dict[str, Any], fmt: str) -> List[Dict[str, Any]]:
+    """Run yt-dlp's own selector so the size matches the eventual download."""
+    try:
+        selector = ydl.build_format_selector(fmt)
+        ctx = {"formats": info.get("formats") or [], "has_merged_format": True,
+               "incomplete_formats": False}
+        return list(selector(ctx))
+    except Exception:
+        return []
+
+
+def size_of(formats: List[Dict[str, Any]]) -> Tuple[Optional[int], bool]:
+    total = 0
+    known = True
+    for f in formats:
+        s = f.get("filesize") or f.get("filesize_approx")
+        if s:
+            total += int(s)
+        else:
+            known = False
+    return (total or None, known)
+
+
+def video_selector(height: int, prefer_h264: bool) -> str:
+    if prefer_h264:
+        return (f"bv*[height<={height}][vcodec^=avc1]+ba[ext=m4a]/"
+                f"bv*[height<={height}][vcodec^=avc1]+ba")
+    return (f"bv*[height<={height}][ext=mp4]+ba[ext=m4a]/"
+            f"bv*[height<={height}]+ba/"
+            f"b[height<={height}]/b")
+
+
+def build_video_options(ydl, info) -> List[Dict[str, Any]]:
+    heights = sorted({f.get("height") for f in (info.get("formats") or [])
+                      if f.get("vcodec") not in (None, "none") and f.get("height")}, reverse=True)
+    out = []
+    for h in heights:
+        if h > 4320:
+            continue
+        picked, fmt_str = [], ""
+        for prefer_h264 in (True, False):
+            sel = video_selector(h, prefer_h264)
+            cand = resolve(ydl, info, sel)
+            if cand and (max((f.get("height") or 0) for f in cand) or h) == h:
+                picked, fmt_str = cand, sel
+                break
+        if not picked:
+            continue  # every selector fell back to another height; that one is listed itself
+        real_h = max((f.get("height") or 0) for f in picked) or h
+        size, known = size_of(picked)
+        merged = len(picked) > 1
+        fps = max([f.get("fps") or 0 for f in picked] or [0])
+        label = f"{real_h}p" + (f" {int(fps)}fps" if fps >= 50 else "")
+        out.append({
+            "id": f"v{real_h}",
+            "label": label,
+            "height": real_h,
+            "ext": "mp4",
+            "size": size,
+            "approx": merged or not known,
+            "format": fmt_str,
+            "codec": (picked[0].get("vcodec") or "").split(".")[0],
+        })
+    return out
+
+
+def build_audio_options(ydl, info) -> List[Dict[str, Any]]:
+    duration = info.get("duration") or 0
+    out = []
+    native = resolve(ydl, info, "ba[ext=m4a]/ba[ext=webm]/ba")
+    if native:
+        size, known = size_of(native)
+        ext = native[0].get("ext") or "m4a"
+        abr = native[0].get("abr") or 0
+        out.append({
+            "id": "native", "label": f"صوت {ext} زي ما هو (من غير إعادة ترميز)",
+            "ext": ext, "bitrate": int(abr) if abr else None,
+            "size": size, "approx": not known, "format": "ba[ext=m4a]/ba[ext=webm]/ba",
+        })
+    if duration:
+        for kbps in (320, 192, 128):
+            out.append({
+                "id": f"mp3-{kbps}", "label": f"MP3 · {kbps} kbps", "ext": "mp3",
+                "bitrate": kbps, "size": int(duration * kbps * 125), "approx": True,
+                "format": "ba/b",
+            })
+        out.append({
+            "id": "m4a-128", "label": "M4A · 128 kbps", "ext": "m4a", "bitrate": 128,
+            "size": int(duration * 128 * 125), "approx": True, "format": "ba/b",
+        })
+    return out
+
+
+# ---------------------------------------------------------------- API
+@app.get("/")
+def root():
+    return {"service": "MediaForge engine", "version": APP_VERSION, "ffmpeg": bool(FFMPEG)}
+
+
+@app.get("/health")
+def health():
+    return {"ok": True, "ffmpeg": bool(FFMPEG)}
+
+
+@app.get("/api/itest")
+def api_itest(v: str = "dQw4w9WgXcQ"):
+    """Test YouTube's own innertube player API from this host."""
+    import urllib.request
+    body = json.dumps({
+        "context": {"client": {"clientName": "ANDROID_VR", "clientVersion": "1.60.19",
+                               "deviceMake": "Oculus", "deviceModel": "Quest 3",
+                               "androidSdkVersion": 32, "osName": "Android", "osVersion": "12",
+                               "hl": "en", "gl": "US"}},
+        "videoId": v, "contentCheckOk": True, "racyCheckOk": True,
+    }).encode()
+    req = urllib.request.Request(
+        "https://www.youtube.com/youtubei/v1/player?prettyPrint=false", data=body,
+        headers={"Content-Type": "application/json",
+                 "User-Agent": "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12; en_US; Quest 3) gzip",
+                 "X-YouTube-Client-Name": "28", "X-YouTube-Client-Version": "1.60.19"})
+    try:
+        with urllib.request.urlopen(req, timeout=25) as r:
+            d = json.loads(r.read().decode())
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": str(exc)[:200]}
+    sd = d.get("streamingData") or {}
+    ps = d.get("playabilityStatus") or {}
+    return {"ok": ps.get("status") == "OK", "status": ps.get("status"), "reason": ps.get("reason"),
+            "adaptive": len(sd.get("adaptiveFormats") or []),
+            "progressive": len(sd.get("formats") or []),
+            "sample": [{"itag": f.get("itag"), "q": f.get("qualityLabel"), "len": f.get("contentLength")}
+                       for f in (sd.get("adaptiveFormats") or [])[:4]],
+            "title": (d.get("videoDetails") or {}).get("title")}
+
+
+@app.get("/api/diag")
+def api_diag(url: str):
+    """Report what each YouTube client does from this server's IP."""
+    url = clean_url(url)
+    out = {"version": APP_VERSION, "clients": []}
+    for client in [None, "android_vr", "tv", "ios", "mweb", "web"]:
+        opts = base_opts()
+        if client:
+            opts["extractor_args"] = {"youtube": {"player_client": [client]}}
+        rec = {"client": client or "default"}
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(url, download=False)
+            rec["ok"] = True
+            rec["title"] = (info.get("title") or "")[:60]
+            rec["formats"] = len(info.get("formats") or [])
+        except Exception as exc:  # noqa: BLE001
+            rec["ok"] = False
+            rec["error"] = re.sub(r"\x1b\[[0-9;]*m", "", str(exc))[:200].replace("\n", " ")
+        out["clients"].append(rec)
+    return out
+
+
+@app.get("/api/info")
+def api_info(url: str):
+    url = clean_url(url)
+    if yt_inner.is_youtube(url):
+        try:
+            data = yt_inner.player(url)
+            fs = yt_inner.formats(data)
+            vd = data.get("videoDetails") or {}
+            duration = int(vd.get("lengthSeconds") or 0)
+            if duration > MAX_DURATION_S:
+                raise HTTPException(status_code=413, detail="الفيديو أطول من 4 ساعات.")
+            video = yt_inner.video_options(fs) + yt_inner.progressive_options(fs)
+            video.sort(key=lambda v: v["height"] or 0, reverse=True)
+            thumbs = (vd.get("thumbnail") or {}).get("thumbnails") or []
+            return {
+                "ok": True, "source": "innertube",
+                "title": vd.get("title"), "uploader": vd.get("author"),
+                "duration": duration or None,
+                "thumbnail": thumbs[-1]["url"] if thumbs else None,
+                "webpage_url": url, "extractor": "youtube",
+                "video": [v for v in video if (v["size"] or 0) <= MAX_BYTES],
+                "audio": yt_inner.audio_options(data, fs, duration),
+                "max_bytes": MAX_BYTES,
+            }
+        except yt_inner.InnertubeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc))
+    try:
+        info, client = extract_any(url)
+        with yt_dlp.YoutubeDL(base_opts()) as ydl:
+            duration = info.get("duration") or 0
+            if duration and duration > MAX_DURATION_S:
+                raise HTTPException(status_code=413, detail="الفيديو أطول من 4 ساعات.")
+            video = build_video_options(ydl, info)
+            audio = build_audio_options(ydl, info)
+    except HTTPException:
+        raise
+    except yt_dlp.utils.DownloadError as exc:
+        raise HTTPException(status_code=502, detail=ytdlp_message(exc))
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=ytdlp_message(exc))
+
+    video = [v for v in video if (v["size"] or 0) <= MAX_BYTES]
+    return {
+        "ok": True,
+        "title": info.get("title"),
+        "uploader": info.get("uploader") or info.get("channel"),
+        "duration": int(duration) if duration else None,
+        "thumbnail": info.get("thumbnail"),
+        "webpage_url": info.get("webpage_url") or url,
+        "extractor": info.get("extractor_key") or info.get("extractor"),
+        "video": video,
+        "audio": audio,
+        "max_bytes": MAX_BYTES,
+    }
+
+
+JOBS: Dict[str, Dict[str, Any]] = {}
+LOCK = threading.Lock()
+
+
+def _set(job_id: str, **kw):
+    with LOCK:
+        if job_id in JOBS:
+            JOBS[job_id].update(kw)
+
+
+def _run_job(job_id: str, url: str, kind: str, choice: str):
+    d = WORK / job_id
+    d.mkdir(parents=True, exist_ok=True)
+
+    def hook(p):
+        if p.get("status") == "downloading":
+            total = p.get("total_bytes") or p.get("total_bytes_estimate") or 0
+            got = p.get("downloaded_bytes") or 0
+            if total:
+                _set(job_id, stage="downloading",
+                     progress=round(min(99.0, got * 100.0 / total), 1),
+                     speed=p.get("speed"), eta=p.get("eta"))
+        elif p.get("status") == "finished":
+            _set(job_id, stage="processing", progress=99.0, speed=None, eta=None)
+
+    opts = base_opts()
+    opts["progress_hooks"] = [hook]
+    opts["outtmpl"] = str(d / "%(title).100B.%(ext)s")
+
+    try:
+        _set(job_id, stage="preparing", progress=0.0, started=time.time())
+        info, client = extract_any(url)
+        if client:
+            opts["extractor_args"] = {"youtube": {"player_client": [client]}}
+        with yt_dlp.YoutubeDL(base_opts()) as ydl:
+            if kind == "video":
+                height = int(choice)
+                vids = {v["height"]: v for v in build_video_options(ydl, info)}
+                if height not in vids:
+                    raise RuntimeError("الجودة دي مش متاحة للرابط ده")
+                opts["format"] = vids[height]["format"]
+                opts["merge_output_format"] = "mp4"
+            else:
+                if choice == "native":
+                    opts["format"] = "ba[ext=m4a]/ba[ext=webm]/ba"
+                else:
+                    codec, kbps = choice.split("-")
+                    opts["format"] = "ba/b"
+                    opts["postprocessors"] = [{
+                        "key": "FFmpegExtractAudio",
+                        "preferredcodec": codec,
+                        "preferredquality": kbps,
+                    }]
+            title = info.get("title") or "media"
+
+        _set(job_id, stage="downloading")
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            ydl.download([url])
+
+        files = [p for p in d.iterdir() if p.is_file() and p.suffix != ".part"]
+        if not files:
+            raise RuntimeError("مفيش ملف اتكون")
+        out = max(files, key=lambda p: p.stat().st_size)
+        size = out.stat().st_size
+        if size > MAX_BYTES:
+            raise RuntimeError("الملف أكبر من 1.4 جيجا.")
+        safe = re.sub(r"[\\/:*?\"<>|\n\r\t]+", "_", title)[:80].strip() or "media"
+        _set(job_id, stage="done", progress=100.0, path=str(out),
+             filename=f"{safe}.{out.suffix.lstrip('.')}", size=size,
+             finished=time.time(), speed=None, eta=None)
+    except Exception as exc:  # noqa: BLE001
+        msg = re.sub(r"\x1b\[[0-9;]*m", "", str(exc))[:400]
+        _set(job_id, stage="error", error=msg or "فشل التحميل", finished=time.time())
+
+
+def _run_job_yt(job_id: str, url: str, kind: str, choice: str):
+    d = WORK / job_id
+    d.mkdir(parents=True, exist_ok=True)
+
+    def ff(*args):
+        subprocess.run([FFMPEG + "/ffmpeg", "-y", "-loglevel", "error", *args],
+                       check=True, capture_output=True, timeout=1800)
+
+    try:
+        _set(job_id, stage="preparing", progress=0.0, started=time.time())
+        data = yt_inner.player(url)
+        fs = yt_inner.formats(data)
+        vd = data.get("videoDetails") or {}
+        title = vd.get("title") or "video"
+
+        audio = yt_inner.best_audio(fs)
+
+        def make_prog(lo, hi):
+            def cb(pct, got, total):
+                _set(job_id, stage="downloading",
+                     progress=round(lo + (hi - lo) * pct / 100.0, 1),
+                     downloaded=got, total=total)
+            return cb
+
+        _set(job_id, stage="downloading")
+        out_path = None
+
+        if kind == "video":
+            want = str(choice)
+            if want.startswith("p"):
+                height = int(want[1:])
+                single = [p for p in yt_inner.progressive_options(fs) if p["height"] == height]
+                if not single:
+                    raise RuntimeError("هذه الجودة غير متاحة كملف واحد")
+                out_path = d / ("out." + single[0]["single_ext"])
+                yt_inner.fetch(single[0]["single_url"], str(out_path), make_prog(0, 99))
+            else:
+                height = int(want.lstrip("v"))
+                opts = {v["height"]: v for v in yt_inner.video_options(fs)}
+                if height not in opts:
+                    raise RuntimeError("هذه الجودة غير متاحة")
+                v = opts[height]
+                vfile = d / ("v." + v["v_ext"])
+                yt_inner.fetch(v["v_url"], str(vfile), make_prog(0, 55))
+                if v.get("a_url"):
+                    afile = d / ("a." + v["a_ext"])
+                    yt_inner.fetch(v["a_url"], str(afile), make_prog(55, 90))
+                    _set(job_id, stage="processing", progress=92.0)
+                    ext = "mp4" if v["v_ext"] == "mp4" else "webm"
+                    out_path = d / ("out." + ext)
+                    if ext == "mp4":
+                        ff("-i", str(vfile), "-i", str(afile), "-c", "copy",
+                           "-movflags", "+faststart", str(out_path))
+                    else:
+                        ff("-i", str(vfile), "-i", str(afile), "-c", "copy", str(out_path))
+                    Path(vfile).unlink(missing_ok=True)
+                    Path(afile).unlink(missing_ok=True)
+                else:
+                    out_path = vfile
+        else:
+            if not audio:
+                raise RuntimeError("لا يوجد صوت متاح لهذا الفيديو")
+            afile = d / ("a." + audio["ext"])
+            yt_inner.fetch(audio["url"], str(afile), make_prog(0, 85))
+            if choice == "native":
+                out_path = afile
+            else:
+                codec, kbps = choice.split("-")
+                _set(job_id, stage="processing", progress=90.0)
+                out_path = d / ("out." + codec)
+                ff("-i", str(afile), "-vn", "-c:a",
+                   "libmp3lame" if codec == "mp3" else "aac",
+                   "-b:a", kbps + "k", str(out_path))
+                Path(afile).unlink(missing_ok=True)
+
+        if not out_path or not Path(out_path).exists():
+            raise RuntimeError("لم يتم إنشاء ملف")
+        size = Path(out_path).stat().st_size
+        if size > MAX_BYTES:
+            raise RuntimeError("الملف أكبر من 1.4 جيجا.")
+        safe = re.sub(r"[\\/:*?\"<>|\n\r\t]+", "_", title)[:80].strip() or "video"
+        _set(job_id, stage="done", progress=100.0, path=str(out_path),
+             filename=safe + "." + Path(out_path).suffix.lstrip("."), size=size,
+             finished=time.time())
+    except Exception as exc:  # noqa: BLE001
+        msg = re.sub(r"\x1b\[[0-9;]*m", "", str(exc))[:400]
+        _set(job_id, stage="error", error=msg or "فشل التحميل", finished=time.time())
+
+
+@app.post("/api/start")
+def api_start(payload: Dict[str, Any]):
+    url = clean_url(payload.get("url", ""))
+    kind = payload.get("kind")
+    choice = str(payload.get("choice", ""))
+    if kind not in ("video", "audio"):
+        raise HTTPException(status_code=400, detail="نوع غير معروف")
+    if kind == "video" and not re.fullmatch(r"(v|p)?\d{3,4}", choice):
+        raise HTTPException(status_code=400, detail="جودة غير معروفة")
+    if kind == "audio" and not re.fullmatch(r"native|mp3-\d{2,3}|m4a-\d{2,3}", choice):
+        raise HTTPException(status_code=400, detail="صيغة غير معروفة")
+    with LOCK:
+        active = sum(1 for j in JOBS.values() if j.get("stage") in
+                     ("queued", "preparing", "downloading", "processing"))
+    if active >= 3:
+        raise HTTPException(status_code=429, detail="فيه 3 تحميلات شغالة بالفعل. استنى شوية.")
+    job_id = uuid.uuid4().hex[:16]
+    with LOCK:
+        JOBS[job_id] = {"id": job_id, "stage": "queued", "progress": 0.0,
+                        "created": time.time(), "kind": kind, "choice": choice}
+    target = _run_job_yt if yt_inner.is_youtube(url) else _run_job
+    threading.Thread(target=target, args=(job_id, url, kind, choice), daemon=True).start()
+    return {"job": job_id}
+
+
+@app.get("/api/job/{job_id}")
+def api_job(job_id: str):
+    with LOCK:
+        job = JOBS.get(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="مهمة غير موجودة")
+        return {k: v for k, v in job.items() if k != "path"}
+
+
+@app.get("/api/file/{job_id}")
+def api_file(job_id: str):
+    with LOCK:
+        job = JOBS.get(job_id)
+    if not job or job.get("stage") != "done" or not job.get("path"):
+        raise HTTPException(status_code=404, detail="الملف مش جاهز")
+    path = Path(job["path"])
+    if not path.exists():
+        raise HTTPException(status_code=410, detail="الملف انتهت صلاحيته")
+    return FileResponse(path, media_type="application/octet-stream",
+                        filename=job.get("filename") or path.name)
+
+
+def _janitor():
+    while True:
+        time.sleep(300)
+        now = time.time()
+        with LOCK:
+            dead = [j for j, v in JOBS.items()
+                    if v.get("finished") and now - v["finished"] > JOB_TTL_S]
+            for j in dead:
+                JOBS.pop(j, None)
+        for j in dead:
+            shutil.rmtree(WORK / j, ignore_errors=True)
+
+
+threading.Thread(target=_janitor, daemon=True).start()

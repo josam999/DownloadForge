@@ -76,7 +76,7 @@ def _rate_ok(request, bucket: str, limit: int, window: int = 600) -> bool:
 @app.middleware("http")
 async def guard(request, call_next):
     path = request.url.path
-    if path.startswith("/api/file/") or path in OPEN_PATHS:
+    if request.method == "OPTIONS" or path.startswith("/api/file/") or path in OPEN_PATHS:
         return await call_next(request)
     if API_KEY:
         if (request.headers.get("x-df-key") or "") != API_KEY:
@@ -481,11 +481,81 @@ def resolve_page(url: str) -> Optional[Dict[str, Any]]:
             "audio": []}
 
 
+def resolve_dailymotion(url: str) -> Optional[Dict[str, Any]]:
+    """Dailymotion's own player metadata: no login, real renditions, HLS delivery."""
+    m = re.search(r"/(?:video|embed/video)/([A-Za-z0-9]{6,12})", url) or \
+        re.search(r"dai\.ly/([A-Za-z0-9]{6,12})", url)
+    if not m:
+        return None
+    d = json.loads(http_text("https://www.dailymotion.com/player/metadata/video/" + m.group(1)))
+    dur = int(d.get("duration") or 0)
+    q = d.get("qualities") or {}
+    thumbs = d.get("thumbnails") or {}
+    thumb = thumbs.get("720") or thumbs.get("480") or thumbs.get("240")
+    title = (d.get("title") or "")[:80]
+    owner = (d.get("owner") or {}).get("screenname")
+
+    vids: List[Dict[str, Any]] = []
+    for key, arr in q.items():
+        if key == "auto":
+            continue
+        for item in (arr or []):
+            u = item.get("url") or ""
+            if "mp4" in (item.get("type") or "") and u:
+                vids.append({"url": u, "height": int(key) if str(key).isdigit() else None,
+                             "ext": "mp4", "label": (str(key) + "p") if str(key).isdigit() else "mp4",
+                             "size": size_of_url(u)})
+    if vids:
+        vids.sort(key=lambda v: v.get("height") or 0, reverse=True)
+        return {"title": title, "uploader": owner, "thumbnail": thumb,
+                "duration": dur or None, "video": vids, "audio": []}
+
+    master = None
+    for item in (q.get("auto") or []):
+        u = item.get("url") or ""
+        if ".m3u8" in u:
+            master = u
+            break
+    if not master:
+        return None
+
+    try:
+        req = urllib.request.Request(master, headers={"User-Agent": UA_BROWSER})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            txt = r.read().decode("utf-8", "replace")
+    except Exception:  # noqa: BLE001
+        txt = ""
+    base = master.rsplit("/", 1)[0] + "/"
+    lines = [ln.strip() for ln in txt.splitlines()]
+    variants: List[Dict[str, Any]] = []
+    for i, ln in enumerate(lines):
+        if not ln.startswith("#EXT-X-STREAM-INF"):
+            continue
+        hh = re.search(r"RESOLUTION=\d+x(\d+)", ln)
+        bw = re.search(r"BANDWIDTH=(\d+)", ln)
+        uri = lines[i + 1] if i + 1 < len(lines) and not lines[i + 1].startswith("#") else ""
+        if not uri:
+            continue
+        height = int(hh.group(1)) if hh else None
+        band = int(bw.group(1)) if bw else 0
+        variants.append({"url": uri if uri.startswith("http") else base + uri,
+                         "height": height, "ext": "mp4", "hls": True, "approx": True,
+                         "label": (str(height) + "p") if height else "auto",
+                         "size": int(band / 8 * dur) if (band and dur) else None})
+    if not variants:
+        variants = [{"url": master, "height": None, "ext": "mp4", "hls": True,
+                     "approx": True, "label": "auto", "size": None}]
+    variants.sort(key=lambda v: v.get("height") or 0, reverse=True)
+    return {"title": title, "uploader": owner, "thumbnail": thumb,
+            "duration": dur or None, "video": variants, "audio": []}
+
+
 DIRECT_HOSTS = {"x.com": resolve_x, "twitter.com": resolve_x,
                 "threads.net": resolve_page, "threads.com": resolve_page,
                 "pinterest.com": resolve_page, "pin.it": resolve_page,
                 "facebook.com": resolve_page, "fb.watch": resolve_page,
-                "snapchat.com": resolve_page}
+                "snapchat.com": resolve_page,
+                "dailymotion.com": resolve_dailymotion, "dai.ly": resolve_dailymotion}
 
 
 def resolve_direct(url: str) -> Optional[Dict[str, Any]]:
@@ -510,7 +580,7 @@ def direct_options(info: Dict[str, Any], duration: int = 0) -> List[Dict[str, An
             heights.append(int(h))
         out.append({"id": "d" + str(idx), "label": v.get("label") or "mp4", "height": h,
                     "ext": v.get("ext") or "mp4", "size": v.get("size"),
-                    "approx": not bool(v.get("size")), "direct": True})
+                    "approx": bool(v.get("approx")) or not bool(v.get("size")), "direct": True})
     out += generated_video_options(heights, duration)
     return out
 
@@ -892,7 +962,13 @@ def _run_direct(job_id: str, url: str, kind: str, choice: str):
                  downloaded=got, total=total)
 
         _set(job_id, stage="downloading")
-        yt_inner.fetch(src["url"], str(dest), prog)
+        if src.get("hls"):
+            dest = d / "src.mp4"
+            subprocess.run([FFMPEG + "/ffmpeg", "-y", "-loglevel", "error", "-i", src["url"],
+                            "-c", "copy", "-bsf:a", "aac_adtstoasc", str(dest)],
+                           check=True, capture_output=True, timeout=1800)
+        else:
+            yt_inner.fetch(src["url"], str(dest), prog)
         out = dest
         if kind == "audio":
             _set(job_id, stage="processing", progress=96.0)

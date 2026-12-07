@@ -276,6 +276,36 @@ GEN_HEIGHTS = (720, 480, 360)
 GEN_KBPS = {720: 2000, 480: 1200, 360: 800}
 
 
+def ffmpeg_progress(job_id: str, args: List[str], total_s: float = 0.0,
+                    start_pct: float = 95.0, end_pct: float = 99.0) -> None:
+    """Run ffmpeg and turn its own progress reports into job progress."""
+    cmd = [FFMPEG + "/ffmpeg", "-y", "-loglevel", "error", "-nostats",
+           "-progress", "pipe:1", *args]
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        if proc.stdout is not None:
+            for line in proc.stdout:
+                line = line.strip()
+                if not line.startswith("out_time_ms=") or not total_s:
+                    continue
+                try:
+                    done = int(line.split("=", 1)[1]) / 1_000_000.0
+                except ValueError:
+                    continue
+                frac = max(0.0, min(1.0, done / total_s))
+                _set(job_id, progress=round(start_pct + frac * (end_pct - start_pct), 1))
+        proc.wait(timeout=1800)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+    if proc.returncode != 0:
+        try:
+            err = (proc.stderr.read() or "") if proc.stderr else ""
+        except Exception:  # noqa: BLE001
+            err = ""
+        raise RuntimeError("ffmpeg failed: " + err.strip()[:200])
+
+
 def generated_video_options(heights, duration: int = 0) -> List[Dict[str, Any]]:
     """720p, 480p and 360p even when the source only ships one or two renditions.
 
@@ -836,17 +866,16 @@ def _run_job(job_id: str, url: str, kind: str, choice: str):
 
         files = [p for p in d.iterdir() if p.is_file() and p.suffix != ".part"]
         if not files:
-            raise RuntimeError("مفيش ملف اتكون")
+            raise RuntimeError("No file was produced for that link.")
         out = max(files, key=lambda p: p.stat().st_size)
         if gen_height:
             _set(job_id, stage="processing", progress=99.0)
             scaled = d / "converted.mp4"
-            subprocess.run([FFMPEG + "/ffmpeg", "-y", "-loglevel", "error", "-i", str(out),
-                            "-vf", f"scale=-2:{gen_height}",
-                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-                            "-c:a", "aac", "-b:a", "128k",
-                            "-movflags", "+faststart", str(scaled)],
-                           check=True, capture_output=True, timeout=1800)
+            ffmpeg_progress(job_id, ["-i", str(out),
+                                     "-vf", f"scale=-2:{gen_height}",
+                                     "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                                     "-c:a", "aac", "-b:a", "128k",
+                                     "-movflags", "+faststart", str(scaled)])
             out = scaled
         size = out.stat().st_size
         if size > MAX_BYTES:
@@ -863,9 +892,10 @@ def _run_job_yt(job_id: str, url: str, kind: str, choice: str):
     d = WORK / job_id
     d.mkdir(parents=True, exist_ok=True)
 
+    state = {"total": 0.0}
+
     def ff(*args):
-        subprocess.run([FFMPEG + "/ffmpeg", "-y", "-loglevel", "error", *args],
-                       check=True, capture_output=True, timeout=1800)
+        ffmpeg_progress(job_id, list(args), state["total"])
 
     try:
         _set(job_id, stage="preparing", progress=0.0, started=time.time())
@@ -874,6 +904,7 @@ def _run_job_yt(job_id: str, url: str, kind: str, choice: str):
         vd = data.get("videoDetails") or {}
         title = vd.get("title") or "video"
         duration = int(vd.get("lengthSeconds") or 0)
+        state["total"] = float(duration)
 
         audio = yt_inner.best_audio(fs)
 
@@ -976,9 +1007,9 @@ def _run_direct(job_id: str, url: str, kind: str, choice: str):
         _set(job_id, stage="downloading")
         if src.get("hls"):
             dest = d / "src.mp4"
-            subprocess.run([FFMPEG + "/ffmpeg", "-y", "-loglevel", "error", "-i", src["url"],
-                            "-c", "copy", "-bsf:a", "aac_adtstoasc", str(dest)],
-                           check=True, capture_output=True, timeout=1800)
+            ffmpeg_progress(job_id, ["-i", src["url"], "-c", "copy",
+                                     "-bsf:a", "aac_adtstoasc", str(dest)],
+                            float(info.get("duration") or 0))
         else:
             yt_inner.fetch(src["url"], str(dest), prog)
         out = dest
@@ -986,24 +1017,23 @@ def _run_direct(job_id: str, url: str, kind: str, choice: str):
             _set(job_id, stage="processing", progress=96.0)
             if want == "native":
                 out = d / "audio.m4a"
-                subprocess.run([FFMPEG + "/ffmpeg", "-y", "-loglevel", "error", "-i", str(dest),
-                                "-vn", "-c:a", "copy", str(out)],
-                               check=True, capture_output=True, timeout=900)
+                ffmpeg_progress(job_id, ["-i", str(dest), "-vn", "-c:a", "copy", str(out)],
+                                float(info.get("duration") or 0))
             else:
                 kbps = want.split("-")[-1] if "-" in want else "192"
                 out = d / "audio.mp3"
-                subprocess.run([FFMPEG + "/ffmpeg", "-y", "-loglevel", "error", "-i", str(dest),
-                                "-vn", "-c:a", "libmp3lame", "-b:a", kbps + "k", str(out)],
-                               check=True, capture_output=True, timeout=900)
+                ffmpeg_progress(job_id, ["-i", str(dest), "-vn", "-c:a", "libmp3lame",
+                                         "-b:a", kbps + "k", str(out)],
+                                float(info.get("duration") or 0))
         elif gen_height:
             _set(job_id, stage="processing", progress=96.0)
             scaled = d / "converted.mp4"
-            subprocess.run([FFMPEG + "/ffmpeg", "-y", "-loglevel", "error", "-i", str(dest),
-                            "-vf", "scale=-2:" + str(gen_height),
-                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-                            "-c:a", "aac", "-b:a", "128k",
-                            "-movflags", "+faststart", str(scaled)],
-                           check=True, capture_output=True, timeout=1800)
+            ffmpeg_progress(job_id, ["-i", str(dest),
+                                     "-vf", "scale=-2:" + str(gen_height),
+                                     "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                                     "-c:a", "aac", "-b:a", "128k",
+                                     "-movflags", "+faststart", str(scaled)],
+                            float(info.get("duration") or 0))
             out = scaled
         size = out.stat().st_size
         if size > MAX_BYTES:

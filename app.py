@@ -296,6 +296,131 @@ def build_audio_options(ydl, info) -> List[Dict[str, Any]]:
     return out
 
 
+
+# ---------------------------------------------------------------- direct resolvers
+# Platforms whose own public pages or endpoints hand out a plain mp4 without a
+# login. Each one is tried before yt-dlp, and anything that fails falls through
+# to yt-dlp so nothing is lost.
+UA_BROWSER = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+              "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36")
+
+
+def http_text(url: str, headers: Optional[Dict[str, str]] = None, timeout: int = 30) -> str:
+    hdr = {"User-Agent": UA_BROWSER, "Accept-Language": "en-US,en;q=0.9"}
+    hdr.update(headers or {})
+    with urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=timeout) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def size_of_url(url: str, timeout: int = 20) -> Optional[int]:
+    """Byte size of a direct media URL, read from one range request."""
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": UA_BROWSER, "Range": "bytes=0-0"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            cr = r.headers.get("Content-Range") or ""
+            if "/" in cr:
+                return int(cr.rsplit("/", 1)[1])
+            cl = r.headers.get("Content-Length")
+            return int(cl) if cl else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _clean(u: str) -> str:
+    return (u or "").replace("\\u002F", "/").replace("\\/", "/").replace("&amp;", "&")
+
+
+def _meta(html: str, prop: str) -> Optional[str]:
+    m = re.search(r'<meta[^>]+(?:property|name)="' + prop + r'"[^>]+content="([^"]+)"', html)
+    if not m:
+        m = re.search(r'<meta[^>]+content="([^"]+)"[^>]+(?:property|name)="' + prop + r'"', html)
+    return _clean(m.group(1)) if m else None
+
+
+def resolve_x(url: str) -> Optional[Dict[str, Any]]:
+    m = re.search(r"/status(?:es)?/(\d{6,25})", url) or re.search(r"[?&]id=(\d{6,25})", url)
+    if not m:
+        return None
+    d = json.loads(http_text(
+        "https://cdn.syndication.twimg.com/tweet-result?id=" + m.group(1) + "&lang=en&token=a"))
+    urls: List[Any] = []
+    thumb = None
+    for md in (d.get("mediaDetails") or []):
+        thumb = thumb or md.get("media_url_https")
+        vi = md.get("video_info") or {}
+        for v in (vi.get("variants") or []):
+            if (v.get("content_type") or "") == "video/mp4" and v.get("url"):
+                urls.append((_clean(v["url"]), int(v.get("bitrate") or 0)))
+    if not urls:
+        return None
+    urls.sort(key=lambda t: t[1], reverse=True)
+    return {"title": (d.get("text") or "X video")[:80],
+            "uploader": (d.get("user") or {}).get("screen_name"),
+            "thumbnail": thumb, "duration": None,
+            "video": [{"url": u, "label": "mp4 · " + str(round(b / 1000)) + " kbps",
+                       "height": None, "ext": "mp4", "size": size_of_url(u)}
+                      for u, b in urls[:3]],
+            "audio": []}
+
+
+def resolve_page(url: str) -> Optional[Dict[str, Any]]:
+    """Threads, Pinterest, Facebook, Snapchat: read the public page for a media URL."""
+    html = http_text(url)
+    cands: List[str] = []
+    patterns = [
+        r'"video_url"\s*:\s*"([^"]+)"',
+        r'"contentUrl"\s*:\s*"([^"]+)"',
+        r'"(?:hd|sd)_src"\s*:\s*"([^"]+)"',
+        r'"playbackUrl"\s*:\s*"([^"]+)"',
+        r'<meta[^>]+property="og:video(?::secure_url|:url)?"[^>]+content="([^"]+)"',
+    ]
+    for pat in patterns:
+        for m in re.finditer(pat, html):
+            u = _clean(m.group(1))
+            if u.startswith("http") and u not in cands:
+                cands.append(u)
+    if not cands:
+        return None
+    return {"title": (_meta(html, "og:title") or "video")[:80], "uploader": None,
+            "thumbnail": _meta(html, "og:image"), "duration": None,
+            "video": [{"url": u, "label": "mp4 · source", "height": None, "ext": "mp4",
+                       "size": size_of_url(u)} for u in cands[:3]],
+            "audio": []}
+
+
+DIRECT_HOSTS = {"x.com": resolve_x, "twitter.com": resolve_x,
+                "threads.net": resolve_page, "threads.com": resolve_page,
+                "pinterest.com": resolve_page, "pin.it": resolve_page,
+                "facebook.com": resolve_page, "fb.watch": resolve_page,
+                "snapchat.com": resolve_page}
+
+
+def resolve_direct(url: str) -> Optional[Dict[str, Any]]:
+    host = (urllib.parse.urlsplit(url).netloc or "").lower()
+    if host.startswith("www."):
+        host = host[4:]
+    for key, fn in DIRECT_HOSTS.items():
+        if host == key or host.endswith("." + key):
+            try:
+                return fn(url)
+            except Exception:  # noqa: BLE001
+                return None
+    return None
+
+
+def direct_options(info: Dict[str, Any], duration: int = 0) -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    heights: List[int] = []
+    for idx, v in enumerate(info.get("video") or []):
+        h = v.get("height")
+        if h:
+            heights.append(int(h))
+        out.append({"id": "d" + str(idx), "label": v.get("label") or "mp4", "height": h,
+                    "ext": v.get("ext") or "mp4", "size": v.get("size"),
+                    "approx": not bool(v.get("size")), "direct": True})
+    out += generated_video_options(heights, duration)
+    return out
+
 # ---------------------------------------------------------------- API
 TECH_RE = re.compile(
     r"(Traceback|invalid literal|ValueError|TypeError|KeyError|AttributeError|"
@@ -313,7 +438,7 @@ def friendly_error(exc: object) -> str:
 
 def choice_height(choice: object) -> int:
     """'v1080', 'p360' or '1080' -> 1080, without a raw int() ValueError."""
-    m = re.fullmatch(r"[vp]?(\d{3,4})", str(choice or "").strip())
+    m = re.fullmatch(r"[vpg]?(\d{3,4})", str(choice or "").strip())
     if not m:
         raise RuntimeError("That quality is not one of the ones offered for this video.")
     return int(m.group(1))
@@ -417,6 +542,15 @@ def api_info(url: str):
             }
         except yt_inner.InnertubeError as exc:
             raise HTTPException(status_code=502, detail=str(exc))
+    direct = resolve_direct(url)
+    if direct:
+        return {
+            "ok": True, "source": "direct",
+            "title": direct.get("title"), "uploader": direct.get("uploader"),
+            "duration": direct.get("duration"), "thumbnail": direct.get("thumbnail"),
+            "webpage_url": url, "extractor": "direct",
+            "video": direct_options(direct), "audio": [], "max_bytes": MAX_BYTES,
+        }
     try:
         info, client = extract_any(url)
         with yt_dlp.YoutubeDL(base_opts()) as ydl:
@@ -630,6 +764,69 @@ def _run_job_yt(job_id: str, url: str, kind: str, choice: str):
         _set(job_id, stage="error", error=friendly_error(exc), finished=time.time())
 
 
+def _run_direct(job_id: str, url: str, kind: str, choice: str):
+    """Download straight from a resolved page URL, no yt-dlp involved."""
+    d = WORK / job_id
+    d.mkdir(parents=True, exist_ok=True)
+    try:
+        _set(job_id, stage="preparing", progress=0.0, started=time.time())
+        info = resolve_direct(url)
+        if not info:
+            raise RuntimeError("This link could not be read without a login.")
+        vids = info.get("video") or []
+        if not vids:
+            raise RuntimeError("No video file was found on this page.")
+        want = str(choice)
+        gen_height = choice_height(want) if want.startswith("g") else 0
+        if want.startswith("d"):
+            idx = int(want[1:] or 0)
+            src = vids[idx] if 0 <= idx < len(vids) else vids[0]
+        else:
+            src = vids[0]
+        dest = d / ("src." + (src.get("ext") or "mp4"))
+
+        def prog(pct, got, total):
+            _set(job_id, stage="downloading", progress=round(min(94.0, pct * 0.94), 1),
+                 downloaded=got, total=total)
+
+        _set(job_id, stage="downloading")
+        yt_inner.fetch(src["url"], str(dest), prog)
+        out = dest
+        if kind == "audio":
+            _set(job_id, stage="processing", progress=96.0)
+            if want == "native":
+                out = d / "audio.m4a"
+                subprocess.run([FFMPEG + "/ffmpeg", "-y", "-loglevel", "error", "-i", str(dest),
+                                "-vn", "-c:a", "copy", str(out)],
+                               check=True, capture_output=True, timeout=900)
+            else:
+                kbps = want.split("-")[-1] if "-" in want else "192"
+                out = d / "audio.mp3"
+                subprocess.run([FFMPEG + "/ffmpeg", "-y", "-loglevel", "error", "-i", str(dest),
+                                "-vn", "-c:a", "libmp3lame", "-b:a", kbps + "k", str(out)],
+                               check=True, capture_output=True, timeout=900)
+        elif gen_height:
+            _set(job_id, stage="processing", progress=96.0)
+            scaled = d / "converted.mp4"
+            subprocess.run([FFMPEG + "/ffmpeg", "-y", "-loglevel", "error", "-i", str(dest),
+                            "-vf", "scale=-2:" + str(gen_height),
+                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                            "-c:a", "aac", "-b:a", "128k",
+                            "-movflags", "+faststart", str(scaled)],
+                           check=True, capture_output=True, timeout=1800)
+            out = scaled
+        size = out.stat().st_size
+        if size > MAX_BYTES:
+            raise RuntimeError("The file is bigger than 1.4 GB.")
+        safe = re.sub(r"[\\/:*?\"<>|\n\r\t]+", "_", info.get("title") or "video")[:80].strip() or "video"
+        name = (safe + " (" + str(gen_height) + "p converted).mp4") if gen_height \
+            else (safe + "." + out.suffix.lstrip("."))
+        _set(job_id, stage="done", progress=100.0, path=str(out), filename=name,
+             size=size, finished=time.time(), speed=None, eta=None)
+    except Exception as exc:  # noqa: BLE001
+        _set(job_id, stage="error", error=friendly_error(exc), finished=time.time())
+
+
 @app.post("/api/start")
 def api_start(payload: Dict[str, Any]):
     url = clean_url(payload.get("url", ""))
@@ -637,7 +834,7 @@ def api_start(payload: Dict[str, Any]):
     choice = str(payload.get("choice", ""))
     if kind not in ("video", "audio"):
         raise HTTPException(status_code=400, detail="نوع غير معروف")
-    if kind == "video" and not re.fullmatch(r"(v|p|g)?\d{3,4}", choice):
+    if kind == "video" and not re.fullmatch(r"(v|p|g|d)?\d{1,4}", choice):
         raise HTTPException(status_code=400, detail="جودة غير معروفة")
     if kind == "audio" and not re.fullmatch(r"native|mp3-\d{2,3}|m4a-\d{2,3}", choice):
         raise HTTPException(status_code=400, detail="صيغة غير معروفة")
@@ -650,7 +847,14 @@ def api_start(payload: Dict[str, Any]):
     with LOCK:
         JOBS[job_id] = {"id": job_id, "stage": "queued", "progress": 0.0,
                         "created": time.time(), "kind": kind, "choice": choice}
-    target = _run_job_yt if yt_inner.is_youtube(url) else _run_job
+    try:
+        direct_ok = resolve_direct(url) is not None
+    except Exception:  # noqa: BLE001
+        direct_ok = False
+    if direct_ok:
+        target = _run_direct
+    else:
+        target = _run_job_yt if yt_inner.is_youtube(url) else _run_job
     threading.Thread(target=target, args=(job_id, url, kind, choice), daemon=True).start()
     return {"job": job_id}
 

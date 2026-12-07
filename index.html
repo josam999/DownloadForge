@@ -66,6 +66,10 @@ form{display:flex; gap:10px; flex-wrap:wrap}
 input{flex:1; min-width:0; background:none; border:0; outline:none; color:var(--txt);
   font:inherit; padding:15px 10px}
 input::placeholder{color:#65758e}
+.inst{margin-left:auto;font:inherit;font-size:12.5px;font-weight:600;letter-spacing:.02em;color:#f6e7c8;background:rgba(246,231,200,.08);border:1px solid rgba(246,231,200,.22);padding:7px 13px;border-radius:999px;cursor:pointer}
+.inst:hover{background:rgba(246,231,200,.16)}
+.insttip{max-width:820px;margin:10px auto 0;padding:0 18px;font-size:13px;color:#9fb0c9;text-align:center}
+@media(max-width:520px){.inst{margin-left:8px;padding:6px 11px;font-size:12px}}
 .paste{background:none; border:0; color:var(--muted); font:inherit; font-size:12.5px;
   padding:6px 8px; border-radius:8px; cursor:pointer}
 .paste:hover{color:var(--accent); background:rgba(255,179,64,.08)}
@@ -166,7 +170,9 @@ footer a{color:#7f90aa}
     </div>
     <div class="brand">Download<span>Forge</span></div>
     <div class="pill">video &amp; audio</div>
+    <button class="inst" id="inst" type="button" hidden>Install app</button>
   </header>
+  <p class="insttip" id="insttip" hidden></p>
 
   <main>
     <section class="hero">
@@ -176,7 +182,7 @@ footer a{color:#7f90aa}
         <label class="field">
           <svg viewBox="0 0 24 24" fill="none"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           <input id="url" type="url" inputmode="url" spellcheck="false"
-                 placeholder="https://www.youtube.com/watch?v=…" aria-label="Video link">
+                 placeholder="Paste a YouTube, Instagram, TikTok or X link…" aria-label="Video link">
           <button type="button" class="paste" id="paste">Paste</button>
         </label>
         <button class="primary" id="go" type="submit">Get links</button>
@@ -185,7 +191,7 @@ footer a{color:#7f90aa}
       <div class="facts">
         <span><b>Real</b> file sizes</span>
         <span>No account</span>
-        <span>YouTube links</span>
+        <span>YouTube, Instagram, TikTok, X and more</span>
         <span>Files deleted in 1 hour</span>
       </div>
     </section>
@@ -439,6 +445,30 @@ el.dlalt.addEventListener('click', async (e) => {
 
 // wake the free host as soon as the page opens
 fetch(API + '/', { cache:'no-store' }).catch(() => {});
+
+/* Install: use the browser's own prompt when it offers one, otherwise explain. */
+(function () {
+  var btn = document.getElementById('inst'), tip = document.getElementById('insttip'), ev = null;
+  var standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault(); ev = e; if (!standalone) btn.hidden = false;
+  });
+  btn.addEventListener('click', function () {
+    if (!ev) return;
+    ev.prompt();
+    ev.userChoice.then(function () { ev = null; btn.hidden = true; }).catch(function () {});
+  });
+  window.addEventListener('appinstalled', function () { btn.hidden = true; tip.hidden = true; });
+  setTimeout(function () {
+    if (standalone || !btn.hidden) return;
+    var ua = navigator.userAgent;
+    var ios = /iPad|iPhone|iPod/.test(ua);
+    tip.textContent = ios
+      ? 'To keep it on your home screen: Share, then Add to Home Screen.'
+      : 'To keep it on your desktop: open the browser menu and choose Install DownloadForge (or Apps > Install this site as an app).';
+    tip.hidden = false;
+  }, 2500);
+})();
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});

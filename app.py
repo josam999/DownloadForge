@@ -34,13 +34,62 @@ MAX_BYTES = 1_400 * 1024 * 1024      # ~1.4 GB
 JOB_TTL_S = 3600                     # finished files live one hour
 
 app = FastAPI(title="MediaForge engine", version=APP_VERSION)
+ORIGINS = [o.strip() for o in os.environ.get(
+    "ALLOWED_ORIGINS",
+    "https://josam999.github.io,http://localhost:8000,http://127.0.0.1:8000").split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=ORIGINS,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Range", "X-DF-Key"],
     expose_headers=["Content-Disposition"],
+    max_age=86400,
 )
+
+API_KEY = os.environ.get("API_KEY", "").strip()
+OPEN_PATHS = ("/", "/health", "/docs", "/openapi.json")
+RATE: Dict[str, List[float]] = {}
+RATE_LOCK = threading.Lock()
+
+
+def _client_ip(request) -> str:
+    fwd = request.headers.get("x-forwarded-for") or ""
+    return (fwd.split(",")[0].strip() or (request.client.host if request.client else "?"))
+
+
+def _rate_ok(request, bucket: str, limit: int, window: int = 600) -> bool:
+    key = bucket + ":" + _client_ip(request)
+    now = time.time()
+    with RATE_LOCK:
+        hits = [t for t in RATE.get(key, []) if now - t < window]
+        if len(hits) >= limit:
+            RATE[key] = hits
+            return False
+        hits.append(now)
+        RATE[key] = hits
+        if len(RATE) > 5000:
+            for k in [k for k, v in RATE.items() if not v or now - v[-1] > window]:
+                RATE.pop(k, None)
+    return True
+
+
+@app.middleware("http")
+async def guard(request, call_next):
+    path = request.url.path
+    if path.startswith("/api/file/") or path in OPEN_PATHS:
+        return await call_next(request)
+    if API_KEY:
+        if (request.headers.get("x-df-key") or "") != API_KEY:
+            return JSONResponse({"detail": "This server is private. Use the app page."}, status_code=401)
+    if path.startswith("/api/start"):
+        ok, limit, msg = _rate_ok(request, "start", 12), 12, "Too many downloads started from here. Wait a few minutes and try again."
+    elif path.startswith("/api/job/"):
+        ok, limit, msg = _rate_ok(request, "job", 600), 600, "Too many requests. Slow down for a minute."
+    else:
+        ok, limit, msg = _rate_ok(request, "info", 60), 60, "Too many link lookups from here. Wait a few minutes."
+    if not ok:
+        return JSONResponse({"detail": msg}, status_code=429)
+    return await call_next(request)
 
 
 # ---------------------------------------------------------------- helpers

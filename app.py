@@ -829,6 +829,7 @@ def _run_job(job_id: str, url: str, kind: str, choice: str):
     try:
         _set(job_id, stage="preparing", progress=0.0, started=time.time())
         info, client = extract_any(url)
+        total_s = float(info.get("duration") or 0) if isinstance(info, dict) else 0.0
         if client:
             opts["extractor_args"] = {"youtube": {"player_client": [client]}}
         with yt_dlp.YoutubeDL(base_opts()) as ydl:
@@ -875,7 +876,7 @@ def _run_job(job_id: str, url: str, kind: str, choice: str):
                                      "-vf", f"scale=-2:{gen_height}",
                                      "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
                                      "-c:a", "aac", "-b:a", "128k",
-                                     "-movflags", "+faststart", str(scaled)])
+                                     "-movflags", "+faststart", str(scaled)], total_s)
             out = scaled
         size = out.stat().st_size
         if size > MAX_BYTES:

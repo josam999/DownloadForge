@@ -198,9 +198,8 @@ def clean_url(url: str) -> str:
     host = (parsed.hostname or "").lower()
     if not host_allowed(host):
         raise HTTPException(status_code=400,
-                            detail="That site is not supported yet. Paste a YouTube, Instagram, "
-                                   "TikTok, Facebook, X, Threads, Pinterest, Snapchat, Vimeo, "
-                                   "SoundCloud, Dailymotion, Twitch or Reddit link.")
+                            detail="That site is not supported. Paste a YouTube, Instagram, "
+                                   "TikTok, Facebook, X, Twitch or SoundCloud link.")
     return url
 
 

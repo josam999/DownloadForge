@@ -233,6 +233,13 @@ const el = { url:$('url'), go:$('go'), hint:$('hint'), result:$('result'), list:
 
 let info = null, tab = 'video', timer = null, current = null, lastPick = null, slow = null;
 const english = (m) => (/[^\x00-\x7F]/.test(String(m || '')) ? '' : String(m || ''));
+// never show a raw server exception: it means nothing to the person reading it
+const TECH = /Traceback|invalid literal|ValueError|TypeError|KeyError|AttributeError|NoneType|int\(\)|float\(\)|object has no attribute|unexpected keyword/i;
+const errLine = (m, fallback) => {
+  const t = String(m || '');
+  if (TECH.test(t)) return fallback;
+  return english(t) || fallback;
+};
 
 const fmtSize = (b) => {
   if (!b) return 'size unknown';
@@ -343,7 +350,7 @@ async function start(item) {
     el.stage.textContent = 'Failed';
     el.jmeta.textContent = /Failed to fetch|NetworkError/i.test(String(err.message || err))
       ? 'Could not reach the server. It sleeps when idle; tap Try again.'
-      : String(err.message || err);
+      : errLine(err.message || err, 'The server could not start this download. Tap Try again.');
   }
 }
 
@@ -372,7 +379,7 @@ async function poll() {
     if (j.stage === 'error') {
       clearInterval(timer);
       el.stage.textContent = 'That did not work';
-      el.jmeta.textContent = english(j.error) || 'The server could not prepare this file. Tap Try again, or pick another quality.';
+      el.jmeta.textContent = errLine(j.error, 'The server could not prepare this file. Tap Try again, or pick another quality.');
       el.retry.classList.remove('hidden');
     }
   } catch { /* keep polling */ }

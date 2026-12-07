@@ -306,26 +306,43 @@ def ffmpeg_progress(job_id: str, args: List[str], total_s: float = 0.0,
         raise RuntimeError("ffmpeg failed: " + err.strip()[:200])
 
 
-def generated_video_options(heights, duration: int = 0,
-                            source_bytes: Optional[int] = None) -> List[Dict[str, Any]]:
-    """720p, 480p and 360p even when the source only ships one or two renditions.
+TARGET_HEIGHTS = (2160, 1080, 480, 360)
 
-    These are produced by ffmpeg from whatever the source does have, so they are
-    labelled "converted" and never look like something the source offered.
+
+def _target_label(h: int) -> str:
+    return "2160p · 4K" if h == 2160 else f"{h}p"
+
+
+def finalize_video_options(options: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Exactly 360p, 480p, 1080p and 2160p, using the source's own file where it has
+    one and a converted one where it does not.
+
+    Never invents a height above the best the source actually has: an upscaled 4K
+    label would be a lie even with "converted" next to it.
     """
-    have = {int(h) for h in (heights or []) if h}
-    top = max(have) if have else 0
-    out: List[Dict[str, Any]] = []
-    for h in GEN_HEIGHTS:
-        if h in have or (top and h >= top):
+    by_height: Dict[int, Dict[str, Any]] = {}
+    for v in options or []:
+        h = v.get("height")
+        if not h:
             continue
-        # A converted file's size is only known once ffmpeg has made it, and any
-        # per-resolution guess is both wrong and identical across heights. So no
-        # number is claimed here; the measured size is shown when it is ready.
-        out.append({
-            "id": f"g{h}", "label": f"{h}p · converted", "height": h, "ext": "mp4",
-            "size": None, "approx": True, "generated": True, "codec": "h264",
-        })
+        h = int(h)
+        cur = by_height.get(h)
+        # Prefer a real video stream over a progressive "one file" rendition.
+        if cur is None or (str(cur.get("id", "")).startswith("p") and not str(v.get("id", "")).startswith("p")):
+            by_height[h] = v
+    best = max(by_height) if by_height else 0
+    out: List[Dict[str, Any]] = []
+    for h in TARGET_HEIGHTS:
+        v = by_height.get(h)
+        if v is not None:
+            out.append({**v, "label": _target_label(h)})
+            continue
+        if best and h < best:
+            out.append({
+                "id": f"g{h}", "label": _target_label(h) + " · converted", "height": h,
+                "ext": "mp4", "size": None, "approx": True, "generated": True,
+                "codec": "h264",
+            })
     return out
 
 
@@ -625,9 +642,7 @@ def direct_options(info: Dict[str, Any], duration: int = 0) -> List[Dict[str, An
         out.append({"id": "d" + str(idx), "label": v.get("label") or "mp4", "height": h,
                     "ext": v.get("ext") or "mp4", "size": v.get("size"),
                     "approx": bool(v.get("approx")) or not bool(v.get("size")), "direct": True})
-    known = [int(v["size"]) for v in (info.get("video") or []) if v.get("size")]
-    out += generated_video_options(heights, duration, max(known) if known else None)
-    return out
+    return finalize_video_options(out)
 
 # ---------------------------------------------------------------- API
 TECH_RE = re.compile(
@@ -753,7 +768,8 @@ def api_info(url: str):
                 "duration": duration or None,
                 "thumbnail": thumbs[-1]["url"] if thumbs else None,
                 "webpage_url": url, "extractor": "youtube",
-                "video": [v for v in video if (v["size"] or 0) <= MAX_BYTES],
+                "video": finalize_video_options(
+                    [v for v in video if (v["size"] or 0) <= MAX_BYTES]),
                 "audio": yt_inner.audio_options(data, fs, duration),
                 "max_bytes": MAX_BYTES,
             }
@@ -774,10 +790,7 @@ def api_info(url: str):
             duration = info.get("duration") or 0
             if duration and duration > MAX_DURATION_S:
                 raise HTTPException(status_code=413, detail="الفيديو أطول من 4 ساعات.")
-            video = build_video_options(ydl, info)
-            known = [int(v["size"]) for v in video if v.get("size") and not v.get("approx")]
-            video += generated_video_options([v.get("height") for v in video], duration,
-                                             max(known) if known else None)
+            video = finalize_video_options(build_video_options(ydl, info))
             audio = build_audio_options(ydl, info)
     except HTTPException:
         raise

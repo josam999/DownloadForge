@@ -356,9 +356,11 @@ function render() {
   for (const it of items) {
     const b = document.createElement('button');
     b.className = 'chip'; b.type = 'button';
-    const size = it.generated
-      ? (it.size ? '≈ ' + fmtSize(it.size) + ' estimate' : 'size set when it converts')
-      : fmtSize(it.size) + (it.approx ? ' ≈' : '');
+    // the direct file is just fetched; anything else is made after the download
+    const made = it.generated || /converted/i.test(it.label || '');
+    const size = made
+      ? (it.size ? 'made after the download · ≈ ' + fmtSize(it.size) : 'made after the download')
+      : 'fastest · ' + fmtSize(it.size) + (it.approx ? ' ≈' : '');
     const extra = it.codec ? it.codec.split('.')[0].toUpperCase() : (it.ext || '').toUpperCase();
     b.innerHTML = '<b>' + it.label + '</b><small>' + size + ' · ' + extra + '</small>';
     b.addEventListener('click', () => start(it));

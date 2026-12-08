@@ -31,10 +31,10 @@ body{
   padding:0 18px calc(48px + env(safe-area-inset-bottom));
 }
 /* ---- chase scene ---- */
-.chase{position:relative; height:124px; margin:4px 0 6px; border-radius:16px; overflow:hidden;
+.chase{position:relative; height:150px; margin:4px 0 6px; border-radius:16px; overflow:hidden;
   background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));
   border:1px solid var(--line)}
-.chase svg{display:block; width:100%; height:100%}
+.chase svg{display:block; width:100%; height:100%; max-width:700px; margin:0 auto}
 .chase .ground{stroke:rgba(255,255,255,.10); stroke-width:2; stroke-linecap:round}
 .chase .g-grump{animation:grumpWalk 7s linear infinite}
 .chase .g-gun{animation:recoil 7s linear infinite; transform-box:fill-box; transform-origin:20% 60%}
@@ -232,7 +232,7 @@ footer a{color:#7f90aa}
   <p class="insttip" id="insttip" hidden></p>
 
     <div class="chase" aria-hidden="true">
-    <svg viewBox="0 0 340 120" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+    <svg viewBox="0 0 340 120" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <linearGradient id="pipG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6ff0df"/><stop offset="1" stop-color="#2aa79a"/></linearGradient>
         <linearGradient id="grumpG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8b9cc2"/><stop offset="1" stop-color="#3f4d68"/></linearGradient>

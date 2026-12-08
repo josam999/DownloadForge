@@ -277,11 +277,14 @@ GEN_KBPS = {720: 2000, 480: 1200, 360: 800}
 
 
 def ffmpeg_progress(job_id: str, args: List[str], total_s: float = 0.0,
-                    start_pct: float = 95.0, end_pct: float = 99.0) -> None:
+                    start_pct: float = 95.0, end_pct: float = 99.0,
+                    timeout_s: float = 1800.0, stage: Optional[str] = None) -> None:
     """Run ffmpeg and turn its own progress reports into job progress."""
     cmd = [FFMPEG + "/ffmpeg", "-y", "-loglevel", "error", "-nostats",
            "-progress", "pipe:1", *args]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    began = time.time()
+    last = start_pct
     try:
         if proc.stdout is not None:
             for line in proc.stdout:
@@ -293,8 +296,20 @@ def ffmpeg_progress(job_id: str, args: List[str], total_s: float = 0.0,
                 except ValueError:
                     continue
                 frac = max(0.0, min(1.0, done / total_s))
-                _set(job_id, progress=round(start_pct + frac * (end_pct - start_pct), 1))
-        proc.wait(timeout=1800)
+                last = max(last, round(start_pct + frac * (end_pct - start_pct), 1))
+                patch: Dict[str, Any] = {"progress": last}
+                if frac >= 0.02:
+                    # time left, measured against the work already done
+                    patch["eta"] = max(1, int(round((time.time() - began) * (1.0 - frac) / frac)))
+                if stage:
+                    patch["stage"] = stage
+                _set(job_id, **patch)
+        try:
+            proc.wait(timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            raise RuntimeError("That step took too long on the free server. "
+                               "Try a smaller quality.")
     finally:
         if proc.poll() is None:
             proc.kill()
@@ -304,6 +319,38 @@ def ffmpeg_progress(job_id: str, args: List[str], total_s: float = 0.0,
         except Exception:  # noqa: BLE001
             err = ""
         raise RuntimeError("ffmpeg failed: " + err.strip()[:200])
+
+
+DUR_RE = re.compile(r"Duration:\s*(\d+):(\d{2}):(\d{2}(?:\.\d+)?)")
+
+
+def media_duration(path: Path) -> float:
+    """The file's own length, read from the file itself.
+
+    Some sources (Instagram among them) report no duration at all, and with no
+    length the conversion cannot say how far along it is. The downloaded file
+    always knows, so read it there.
+    """
+    if not FFMPEG:
+        return 0.0
+    probe = Path(FFMPEG) / "ffprobe"
+    if probe.exists():
+        try:
+            r = subprocess.run([str(probe), "-v", "error", "-show_entries",
+                                "format=duration", "-of", "default=nw=1:nk=1", str(path)],
+                               capture_output=True, text=True, timeout=60)
+            return max(0.0, float((r.stdout or "").strip() or 0))
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        r = subprocess.run([str(Path(FFMPEG) / "ffmpeg"), "-hide_banner", "-i", str(path)],
+                           capture_output=True, text=True, timeout=60)
+        m = DUR_RE.search(r.stderr or "")
+        if not m:
+            return 0.0
+        return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+    except Exception:  # noqa: BLE001
+        return 0.0
 
 
 TARGET_HEIGHTS = (2160, 1080, 480, 360)
@@ -833,16 +880,21 @@ def _run_job(job_id: str, url: str, kind: str, choice: str):
     d = WORK / job_id
     d.mkdir(parents=True, exist_ok=True)
 
+    planned = {"gen": 0}
+
     def hook(p):
+        # when a conversion follows the download, the bar keeps its last stretch
+        # for the conversion, so it has somewhere to go while ffmpeg works
+        cap = 88.0 if planned["gen"] else 99.0
         if p.get("status") == "downloading":
             total = p.get("total_bytes") or p.get("total_bytes_estimate") or 0
             got = p.get("downloaded_bytes") or 0
             if total:
                 _set(job_id, stage="downloading",
-                     progress=round(min(99.0, got * 100.0 / total), 1),
+                     progress=round(min(cap, got * 100.0 / total), 1),
                      speed=p.get("speed"), eta=p.get("eta"))
         elif p.get("status") == "finished":
-            _set(job_id, stage="processing", progress=99.0, speed=None, eta=None)
+            _set(job_id, stage="processing", progress=min(cap, 99.0), speed=None, eta=None)
 
     opts = base_opts()
     opts["progress_hooks"] = [hook]
@@ -862,6 +914,7 @@ def _run_job(job_id: str, url: str, kind: str, choice: str):
                 if want.startswith("g"):
                     # a rendition we make ourselves: fetch the best the source has
                     gen_height = choice_height(want)
+                    planned["gen"] = gen_height
                     src = max(vids.values(), key=lambda v: v["height"]) if vids else None
                     opts["format"] = src["format"] if src else "bv*+ba/b"
                     opts["merge_output_format"] = "mp4"
@@ -893,17 +946,23 @@ def _run_job(job_id: str, url: str, kind: str, choice: str):
             raise RuntimeError("No file was produced for that link.")
         out = max(files, key=lambda p: p.stat().st_size)
         if gen_height:
-            _set(job_id, stage="processing", progress=99.0)
+            # the source may not have said how long it is; the file always knows
+            total_s = total_s or media_duration(out)
+            _set(job_id, stage="converting", progress=90.0, eta=None, speed=None)
             scaled = d / "converted.mp4"
             ffmpeg_progress(job_id, ["-i", str(out),
                                      "-vf", f"scale=-2:{gen_height}",
                                      "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
                                      "-c:a", "aac", "-b:a", "128k",
-                                     "-movflags", "+faststart", str(scaled)], total_s)
+                                     "-movflags", "+faststart", str(scaled)],
+                            total_s, start_pct=90.0, end_pct=99.0,
+                            timeout_s=max(420.0, total_s * 12.0), stage="converting")
             out = scaled
         size = out.stat().st_size
         if size > MAX_BYTES:
             raise RuntimeError("The file is bigger than 1.4 GB.")
+        if not media_duration(out):
+            raise RuntimeError("The file came out incomplete. Start the download again.")
         safe = re.sub(r"[\\/:*?\"<>|\n\r\t]+", "_", title)[:80].strip() or "media"
         name = f"{safe} ({gen_height}p converted).mp4" if gen_height else f"{safe}.{out.suffix.lstrip('.')}"
         _set(job_id, stage="done", progress=100.0, path=str(out),
@@ -918,8 +977,8 @@ def _run_job_yt(job_id: str, url: str, kind: str, choice: str):
 
     state = {"total": 0.0}
 
-    def ff(*args):
-        ffmpeg_progress(job_id, list(args), state["total"])
+    def ff(*args, stage="processing"):
+        ffmpeg_progress(job_id, list(args), state["total"], stage=stage)
 
     try:
         _set(job_id, stage="preparing", progress=0.0, started=time.time())
@@ -983,11 +1042,11 @@ def _run_job_yt(job_id: str, url: str, kind: str, choice: str):
                 out_path = afile
             else:
                 codec, kbps = choice.split("-")
-                _set(job_id, stage="processing", progress=90.0)
+                _set(job_id, stage="converting", progress=90.0, eta=None)
                 out_path = d / ("out." + codec)
                 ff("-i", str(afile), "-vn", "-c:a",
                    "libmp3lame" if codec == "mp3" else "aac",
-                   "-b:a", kbps + "k", str(out_path))
+                   "-b:a", kbps + "k", str(out_path), stage="converting")
                 Path(afile).unlink(missing_ok=True)
 
         if not out_path or not Path(out_path).exists():
@@ -995,6 +1054,8 @@ def _run_job_yt(job_id: str, url: str, kind: str, choice: str):
         size = Path(out_path).stat().st_size if Path(out_path).exists() else None
         if size > MAX_BYTES:
             raise RuntimeError("الملف أكبر من 1.4 جيجا.")
+        if not media_duration(Path(out_path)):
+            raise RuntimeError("The file came out incomplete. Start the download again.")
         safe = re.sub(r"[\\/:*?\"<>|\n\r\t]+", "_", title)[:80].strip() or "video"
         _set(job_id, stage="done", progress=100.0, path=str(out_path),
              filename=safe + "." + Path(out_path).suffix.lstrip("."), size=size,

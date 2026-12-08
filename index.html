@@ -28,250 +28,26 @@ body{
   color:var(--txt);
   font:400 16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   -webkit-font-smoothing:antialiased; letter-spacing:.005em;
-  padding:0 18px calc(48px + env(safe-area-inset-bottom));
+  padding:0 18px calc(26px + env(safe-area-inset-bottom));
 }
-/* ---- pac and the ghosts: full viewport, never blocks the page ---- */
-.toon{position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden}
-.toon .runner{position:absolute; left:0; top:0; width:0; height:0;
-  will-change:transform; animation:toonPath 14s linear infinite}
-.toon .tilt{animation:pacTilt 14s linear infinite}
-.toon .flip{animation:ghostFlip 14s steps(1,end) infinite}
-.toon .pac{width:42px; height:42px; margin:-21px 0 0 -21px; border-radius:50%;
+/* ---- pac and the ghosts: one clock, anchored to the button ---- */
+.toon{position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden; display:none}
+.toon.on{display:block}
+.toon .runner{position:absolute; left:0; top:0; width:0; height:0; will-change:transform}
+.toon .flip{will-change:transform}
+.toon .pac{width:34px; height:34px; margin:-17px 0 0 -17px; border-radius:50%;
   background:radial-gradient(circle at 34% 28%,#ffe98a,#ffd23f 55%,#f0b400);
   box-shadow:0 2px 12px rgba(255,210,63,.35);
-  clip-path:path(evenodd,'M0 0 H42 V42 H0 Z M21 21 L42 2 L42 40 Z');
-  animation:chomp .16s ease-in-out infinite alternate}
+  clip-path:path(evenodd,'M0 0 H34 V34 H0 Z M17 17 L34 2 L34 32 Z');
+  will-change:clip-path}
 .toon .gsp{display:block; width:34px; height:38px; margin:-19px 0 0 -17px;
   filter:drop-shadow(0 2px 6px rgba(0,0,0,.45))}
-.toon .g1{animation-delay:-12.7s} .toon .g1 .flip{animation-delay:-12.7s}
-.toon .g2{animation-delay:-12.0s} .toon .g2 .flip{animation-delay:-12.0s}
-.toon .g3{animation-delay:-11.3s} .toon .g3 .flip{animation-delay:-11.3s}
-@keyframes chomp{
-  from{clip-path:path(evenodd,'M0 0 H42 V42 H0 Z M21 21 L42 2 L42 40 Z')}
-  to{clip-path:path(evenodd,'M0 0 H42 V42 H0 Z M21 21 L42 19 L42 23 Z')}
-}
-@keyframes toonPath{
-  0.00%{transform:translate(calc(1.000*var(--bx) + 0.2px),calc(1.000*var(--by) + 0.500*var(--bh) + 3.6px))}
-  1.04%{transform:translate(calc(1.000*var(--bx) + 0.1px),calc(1.000*var(--by) + 0.500*var(--bh) + 1.3px))}
-  2.08%{transform:translate(calc(1.000*var(--bx)),calc(1.000*var(--by) + 0.500*var(--bh) + 0.2px))}
-  3.12%{transform:translate(calc(1.000*var(--bx)),calc(1.000*var(--by) + 0.500*var(--bh)))}
-  4.17%{transform:translate(calc(1.000*var(--bx) + 1.3px),calc(1.000*var(--by) + 0.500*var(--bh) + 1.1px))}
-  5.21%{transform:translate(calc(1.000*var(--bx) + 9.6px),calc(1.000*var(--by) + 0.500*var(--bh) + 7.6px))}
-  6.25%{transform:translate(calc(1.000*var(--bx) + 23.1px),calc(1.000*var(--by) + 0.500*var(--bh) + 17.0px))}
-  7.29%{transform:translate(calc(1.000*var(--bx) + 32.2px),calc(1.000*var(--by) + 0.500*var(--bh) + 21.6px))}
-  8.33%{transform:translate(calc(1.000*var(--bx) + 34.1px),calc(1.000*var(--by) + 0.500*var(--bh) + 22.0px))}
-  9.38%{transform:translate(calc(1.000*var(--bx) + 35.5px),calc(1.000*var(--by) + 0.500*var(--bh) + 22.2px))}
-  10.42%{transform:translate(calc(1.000*var(--bx) - 0.002*var(--bw) + 40.1px),calc(1.000*var(--by) + 0.500*var(--bh) + 22.5px))}
-  11.46%{transform:translate(calc(1.000*var(--bx) - 0.007*var(--bw) + 50.0px),calc(1.000*var(--by) + 0.500*var(--bh) + 23.0px))}
-  12.50%{transform:translate(calc(1.000*var(--bx) - 0.015*var(--bw) + 65.7px),calc(1.000*var(--by) + 0.500*var(--bh) + 23.6px))}
-  13.54%{transform:translate(calc(1.000*var(--bx) - 0.025*var(--bw) + 85.9px),calc(1.000*var(--by) + 0.500*var(--bh) + 24.2px))}
-  14.58%{transform:translate(calc(1.000*var(--bx) - 0.032*var(--bw) + 107.3px),calc(1.000*var(--by) + 0.500*var(--bh) + 24.7px))}
-  15.62%{transform:translate(calc(1.000*var(--bx) - 0.033*var(--bw) + 126.2px),calc(1.000*var(--by) + 0.500*var(--bh) + 25.2px))}
-  16.67%{transform:translate(calc(1.000*var(--bx) - 0.028*var(--bw) + 139.7px),calc(1.000*var(--by) + 0.500*var(--bh) + 25.6px))}
-  17.71%{transform:translate(calc(1.000*var(--bx) - 0.018*var(--bw) + 147.1px),calc(1.000*var(--by) + 0.500*var(--bh) + 25.8px))}
-  18.75%{transform:translate(calc(1.000*var(--bx) - 0.006*var(--bw) + 149.6px),calc(1.000*var(--by) + 0.500*var(--bh) + 25.9px))}
-  19.79%{transform:translate(calc(1.000*var(--bx) + 150.0px),calc(1.000*var(--by) + 0.500*var(--bh) + 26.0px))}
-  20.83%{transform:translate(calc(1.000*var(--bx) + 0.003*var(--bw) + 150.0px),calc(1.000*var(--by) + 0.500*var(--bh) + 26.0px))}
-  21.88%{transform:translate(calc(1.000*var(--bx) + 0.015*var(--bw) + 149.3px),calc(1.000*var(--by) + 0.500*var(--bh) + 26.1px))}
-  22.92%{transform:translate(calc(1.000*var(--bx) + 0.041*var(--bw) + 146.0px),calc(1.000*var(--by) + 0.500*var(--bh) + 26.3px))}
-  23.96%{transform:translate(calc(1.000*var(--bx) + 0.083*var(--bw) + 138.3px),calc(1.000*var(--by) + 0.500*var(--bh) + 26.5px))}
-  25.00%{transform:translate(calc(1.000*var(--bx) + 0.143*var(--bw) + 125.8px),calc(1.000*var(--by) + 0.500*var(--bh) + 26.7px))}
-  26.04%{transform:translate(calc(1.000*var(--bx) + 0.214*var(--bw) + 109.2px),calc(1.000*var(--by) + 0.500*var(--bh) + 26.9px))}
-  27.08%{transform:translate(calc(1.000*var(--bx) + 0.289*var(--bw) + 90.8px),calc(1.000*var(--by) + 0.500*var(--bh) + 27.0px))}
-  28.12%{transform:translate(calc(1.000*var(--bx) + 0.360*var(--bw) + 73.2px),calc(1.000*var(--by) + 0.500*var(--bh) + 27.0px))}
-  29.17%{transform:translate(calc(1.000*var(--bx) + 0.418*var(--bw) + 58.7px),calc(1.000*var(--by) + 0.500*var(--bh) + 26.8px))}
-  30.21%{transform:translate(calc(1.000*var(--bx) + 0.460*var(--bw) + 48.6px),calc(1.000*var(--by) + 0.500*var(--bh) + 26.6px))}
-  31.25%{transform:translate(calc(1.000*var(--bx) + 0.486*var(--bw) + 42.9px),calc(1.000*var(--by) + 0.500*var(--bh) + 26.3px))}
-  32.29%{transform:translate(calc(1.000*var(--bx) + 0.498*var(--bw) + 40.4px),calc(1.000*var(--by) + 0.500*var(--bh) + 26.1px))}
-  33.33%{transform:translate(calc(1.000*var(--bx) + 0.501*var(--bw) + 39.8px),calc(1.000*var(--by) + 0.500*var(--bh) + 26.0px))}
-  34.38%{transform:translate(calc(1.000*var(--bx) + 0.515*var(--bw) + 37.4px),calc(1.000*var(--by) + 0.500*var(--bh) + 25.6px))}
-  35.42%{transform:translate(calc(1.000*var(--bx) + 0.537*var(--bw) + 34.5px),calc(1.000*var(--by) + 0.500*var(--bh) + 24.4px))}
-  36.46%{transform:translate(calc(1.000*var(--bx) + 0.555*var(--bw) + 33.8px),calc(1.000*var(--by) + 0.500*var(--bh) + 22.5px))}
-  37.50%{transform:translate(calc(1.000*var(--bx) + 0.562*var(--bw) + 36.5px),calc(1.000*var(--by) + 0.500*var(--bh) + 20.0px))}
-  38.54%{transform:translate(calc(1.000*var(--bx) + 0.555*var(--bw) + 41.8px),calc(1.000*var(--by) + 0.500*var(--bh) + 17.5px))}
-  39.58%{transform:translate(calc(1.000*var(--bx) + 0.537*var(--bw) + 48.0px),calc(1.000*var(--by) + 0.500*var(--bh) + 15.6px))}
-  40.62%{transform:translate(calc(1.000*var(--bx) + 0.515*var(--bw) + 53.2px),calc(1.000*var(--by) + 0.500*var(--bh) + 14.4px))}
-  41.67%{transform:translate(calc(1.000*var(--bx) + 0.501*var(--bw) + 55.8px),calc(1.000*var(--by) + 0.500*var(--bh) + 14.0px))}
-  42.71%{transform:translate(calc(1.000*var(--bx) + 0.499*var(--bw) + 56.3px),calc(1.000*var(--by) + 0.500*var(--bh) + 14.0px))}
-  43.75%{transform:translate(calc(1.000*var(--bx) + 0.491*var(--bw) + 57.7px),calc(1.000*var(--by) + 0.500*var(--bh) + 13.8px))}
-  44.79%{transform:translate(calc(1.000*var(--bx) + 0.477*var(--bw) + 60.7px),calc(1.000*var(--by) + 0.500*var(--bh) + 13.6px))}
-  45.83%{transform:translate(calc(1.000*var(--bx) + 0.454*var(--bw) + 65.8px),calc(1.000*var(--by) + 0.500*var(--bh) + 13.3px))}
-  46.88%{transform:translate(calc(1.000*var(--bx) + 0.423*var(--bw) + 73.1px),calc(1.000*var(--by) + 0.500*var(--bh) + 13.1px))}
-  47.92%{transform:translate(calc(1.000*var(--bx) + 0.382*var(--bw) + 82.5px),calc(1.000*var(--by) + 0.500*var(--bh) + 13.0px))}
-  48.96%{transform:translate(calc(1.000*var(--bx) + 0.334*var(--bw) + 93.2px),calc(1.000*var(--by) + 0.500*var(--bh) + 12.9px))}
-  50.00%{transform:translate(calc(1.000*var(--bx) + 0.281*var(--bw) + 104.3px),calc(1.000*var(--by) + 0.500*var(--bh) + 13.0px))}
-  51.04%{transform:translate(calc(1.000*var(--bx) + 0.226*var(--bw) + 114.5px),calc(1.000*var(--by) + 0.500*var(--bh) + 13.1px))}
-  52.08%{transform:translate(calc(1.000*var(--bx) + 0.171*var(--bw) + 122.8px),calc(1.000*var(--by) + 0.500*var(--bh) + 13.3px))}
-  53.12%{transform:translate(calc(1.000*var(--bx) + 0.121*var(--bw) + 128.5px),calc(1.000*var(--by) + 0.500*var(--bh) + 13.5px))}
-  54.17%{transform:translate(calc(1.000*var(--bx) + 0.077*var(--bw) + 131.4px),calc(1.000*var(--by) + 0.500*var(--bh) + 13.7px))}
-  55.21%{transform:translate(calc(1.000*var(--bx) + 0.042*var(--bw) + 132.0px),calc(1.000*var(--by) + 0.500*var(--bh) + 13.8px))}
-  56.25%{transform:translate(calc(1.000*var(--bx) + 0.017*var(--bw) + 131.2px),calc(1.000*var(--by) + 0.500*var(--bh) + 13.9px))}
-  57.29%{transform:translate(calc(1.000*var(--bx) + 0.003*var(--bw) + 130.2px),calc(1.000*var(--by) + 0.500*var(--bh) + 14.0px))}
-  58.33%{transform:translate(calc(1.000*var(--bx) - 0.001*var(--bw) + 129.9px),calc(1.000*var(--by) + 0.500*var(--bh) + 14.0px))}
-  59.38%{transform:translate(calc(1.000*var(--bx) - 0.014*var(--bw) + 128.6px),calc(1.000*var(--by) + 0.500*var(--bh) + 14.1px))}
-  60.42%{transform:translate(calc(1.000*var(--bx) - 0.041*var(--bw) + 124.6px),calc(1.000*var(--by) + 0.500*var(--bh) + 14.2px))}
-  61.46%{transform:translate(calc(1.000*var(--bx) - 0.081*var(--bw) + 116.5px),calc(1.000*var(--by) + 0.500*var(--bh) + 14.4px))}
-  62.50%{transform:translate(calc(1.000*var(--bx) - 0.133*var(--bw) + 103.3px),calc(1.000*var(--by) + 0.500*var(--bh) + 14.6px))}
-  63.54%{transform:translate(calc(1.000*var(--bx) - 0.193*var(--bw) + 85.1px),calc(1.000*var(--by) + 0.500*var(--bh) + 14.9px))}
-  64.58%{transform:translate(calc(1.000*var(--bx) - 0.256*var(--bw) + 63.0px),calc(1.000*var(--by) + 0.500*var(--bh) + 15.3px))}
-  65.62%{transform:translate(calc(1.000*var(--bx) - 0.318*var(--bw) + 39.4px),calc(1.000*var(--by) + 0.500*var(--bh) + 15.8px))}
-  66.67%{transform:translate(calc(1.000*var(--bx) - 0.375*var(--bw) + 16.8px),calc(1.000*var(--by) + 0.500*var(--bh) + 16.3px))}
-  67.71%{transform:translate(calc(1.000*var(--bx) - 0.422*var(--bw) - 2.6px),calc(1.000*var(--by) + 0.500*var(--bh) + 16.8px))}
-  68.75%{transform:translate(calc(1.000*var(--bx) - 0.457*var(--bw) - 17.2px),calc(1.000*var(--by) + 0.500*var(--bh) + 17.2px))}
-  69.79%{transform:translate(calc(1.000*var(--bx) - 0.481*var(--bw) - 26.8px),calc(1.000*var(--by) + 0.500*var(--bh) + 17.6px))}
-  70.83%{transform:translate(calc(1.000*var(--bx) - 0.495*var(--bw) - 32.1px),calc(1.000*var(--by) + 0.500*var(--bh) + 17.9px))}
-  71.88%{transform:translate(calc(1.000*var(--bx) - 0.500*var(--bw) - 34.0px),calc(1.000*var(--by) + 0.500*var(--bh) + 18.0px))}
-  72.92%{transform:translate(calc(1.000*var(--bx) - 0.506*var(--bw) - 36.1px),calc(1.000*var(--by) + 0.500*var(--bh) + 18.1px))}
-  73.96%{transform:translate(calc(1.000*var(--bx) - 0.523*var(--bw) - 41.7px),calc(1.000*var(--by) + 0.500*var(--bh) + 18.7px))}
-  75.00%{transform:translate(calc(1.000*var(--bx) - 0.542*var(--bw) - 47.6px),calc(1.000*var(--by) + 0.500*var(--bh) + 19.6px))}
-  76.04%{transform:translate(calc(1.000*var(--bx) - 0.557*var(--bw) - 51.5px),calc(1.000*var(--by) + 0.500*var(--bh) + 20.9px))}
-  77.08%{transform:translate(calc(1.000*var(--bx) - 0.562*var(--bw) - 52.5px),calc(1.000*var(--by) + 0.500*var(--bh) + 22.4px))}
-  78.12%{transform:translate(calc(1.000*var(--bx) - 0.556*var(--bw) - 51.6px),calc(1.000*var(--by) + 0.500*var(--bh) + 23.8px))}
-  79.17%{transform:translate(calc(1.000*var(--bx) - 0.539*var(--bw) - 50.4px),calc(1.000*var(--by) + 0.500*var(--bh) + 24.9px))}
-  80.21%{transform:translate(calc(1.000*var(--bx) - 0.519*var(--bw) - 49.8px),calc(1.000*var(--by) + 0.500*var(--bh) + 25.6px))}
-  81.25%{transform:translate(calc(1.000*var(--bx) - 0.504*var(--bw) - 49.9px),calc(1.000*var(--by) + 0.500*var(--bh) + 25.9px))}
-  82.29%{transform:translate(calc(1.000*var(--bx) - 0.499*var(--bw) - 50.0px),calc(1.000*var(--by) + 0.500*var(--bh) + 26.0px))}
-  83.33%{transform:translate(calc(1.000*var(--bx) - 0.478*var(--bw) - 50.4px),calc(1.000*var(--by) + 0.500*var(--bh) + 26.3px))}
-  84.38%{transform:translate(calc(1.000*var(--bx) - 0.418*var(--bw) - 51.1px),calc(1.000*var(--by) + 0.500*var(--bh) + 26.7px))}
-  85.42%{transform:translate(calc(1.000*var(--bx) - 0.317*var(--bw) - 51.6px),calc(1.000*var(--by) + 0.500*var(--bh) + 27.0px))}
-  86.46%{transform:translate(calc(1.000*var(--bx) - 0.197*var(--bw) - 51.2px),calc(1.000*var(--by) + 0.500*var(--bh) + 27.0px))}
-  87.50%{transform:translate(calc(1.000*var(--bx) - 0.092*var(--bw) - 49.8px),calc(1.000*var(--by) + 0.500*var(--bh) + 26.7px))}
-  88.54%{transform:translate(calc(1.000*var(--bx) - 0.027*var(--bw) - 47.7px),calc(1.000*var(--by) + 0.500*var(--bh) + 26.3px))}
-  89.58%{transform:translate(calc(1.000*var(--bx) - 0.002*var(--bw) - 46.2px),calc(1.000*var(--by) + 0.500*var(--bh) + 26.0px))}
-  90.62%{transform:translate(calc(1.000*var(--bx) + 0.010*var(--bw) - 44.9px),calc(1.000*var(--by) + 0.500*var(--bh) + 25.8px))}
-  91.67%{transform:translate(calc(1.000*var(--bx) + 0.036*var(--bw) - 37.0px),calc(1.000*var(--by) + 0.500*var(--bh) + 24.4px))}
-  92.71%{transform:translate(calc(1.000*var(--bx) + 0.027*var(--bw) - 22.1px),calc(1.000*var(--by) + 0.500*var(--bh) + 21.8px))}
-  93.75%{transform:translate(calc(1.000*var(--bx) + 0.005*var(--bw) - 10.0px),calc(1.000*var(--by) + 0.500*var(--bh) + 19.2px))}
-  94.79%{transform:translate(calc(1.000*var(--bx) - 6.1px),calc(1.000*var(--by) + 0.500*var(--bh) + 18.0px))}
-  95.83%{transform:translate(calc(1.000*var(--bx) - 4.4px),calc(1.000*var(--by) + 0.500*var(--bh) + 17.0px))}
-  96.88%{transform:translate(calc(1.000*var(--bx) - 1.4px),calc(1.000*var(--by) + 0.500*var(--bh) + 12.4px))}
-  97.92%{transform:translate(calc(1.000*var(--bx) - 0.3px),calc(1.000*var(--by) + 0.500*var(--bh) + 7.4px))}
-  98.96%{transform:translate(calc(1.000*var(--bx)),calc(1.000*var(--by) + 0.500*var(--bh) + 6.0px))}
-  100.00%{transform:translate(calc(1.000*var(--bx) + 0.2px),calc(1.000*var(--by) + 0.500*var(--bh) + 3.6px))}
-}
-@keyframes pacTilt{
-  0.00%{transform:rotate(-85.0deg)}
-  1.04%{transform:rotate(-85.0deg)}
-  2.08%{transform:rotate(-84.4deg)}
-  3.12%{transform:rotate(39.7deg)}
-  4.17%{transform:rotate(38.3deg)}
-  5.21%{transform:rotate(34.8deg)}
-  6.25%{transform:rotate(26.4deg)}
-  7.29%{transform:rotate(14.0deg)}
-  8.33%{transform:rotate(7.8deg)}
-  9.38%{transform:rotate(5.2deg)}
-  10.42%{transform:rotate(3.4deg)}
-  11.46%{transform:rotate(2.5deg)}
-  12.50%{transform:rotate(2.0deg)}
-  13.54%{transform:rotate(1.7deg)}
-  14.58%{transform:rotate(1.5deg)}
-  15.62%{transform:rotate(1.3deg)}
-  16.67%{transform:rotate(1.3deg)}
-  17.71%{transform:rotate(1.3deg)}
-  18.75%{transform:rotate(1.3deg)}
-  19.79%{transform:rotate(1.3deg)}
-  20.83%{transform:rotate(1.4deg)}
-  21.88%{transform:rotate(1.5deg)}
-  22.92%{transform:rotate(1.6deg)}
-  23.96%{transform:rotate(1.6deg)}
-  25.00%{transform:rotate(1.4deg)}
-  26.04%{transform:rotate(0.8deg)}
-  27.08%{transform:rotate(-0.1deg)}
-  28.12%{transform:rotate(-1.5deg)}
-  29.17%{transform:rotate(-3.3deg)}
-  30.21%{transform:rotate(-5.3deg)}
-  31.25%{transform:rotate(-7.1deg)}
-  32.29%{transform:rotate(-8.2deg)}
-  33.33%{transform:rotate(-9.7deg)}
-  34.38%{transform:rotate(-13.1deg)}
-  35.42%{transform:rotate(-18.1deg)}
-  36.46%{transform:rotate(-25.5deg)}
-  37.50%{transform:rotate(-42.0deg)}
-  38.54%{transform:rotate(-77.4deg)}
-  39.58%{transform:rotate(-23.4deg)}
-  40.62%{transform:rotate(-10.8deg)}
-  41.67%{transform:rotate(-7.9deg)}
-  42.71%{transform:rotate(-7.3deg)}
-  43.75%{transform:rotate(-6.3deg)}
-  44.79%{transform:rotate(-4.9deg)}
-  45.83%{transform:rotate(-3.2deg)}
-  46.88%{transform:rotate(-1.6deg)}
-  47.92%{transform:rotate(-0.4deg)}
-  48.96%{transform:rotate(0.4deg)}
-  50.00%{transform:rotate(0.8deg)}
-  51.04%{transform:rotate(0.9deg)}
-  52.08%{transform:rotate(0.9deg)}
-  53.12%{transform:rotate(0.8deg)}
-  54.17%{transform:rotate(0.7deg)}
-  55.21%{transform:rotate(0.6deg)}
-  56.25%{transform:rotate(0.6deg)}
-  57.29%{transform:rotate(0.5deg)}
-  58.33%{transform:rotate(0.5deg)}
-  59.38%{transform:rotate(0.5deg)}
-  60.42%{transform:rotate(0.5deg)}
-  61.46%{transform:rotate(0.5deg)}
-  62.50%{transform:rotate(0.5deg)}
-  63.54%{transform:rotate(0.5deg)}
-  64.58%{transform:rotate(0.6deg)}
-  65.62%{transform:rotate(0.7deg)}
-  66.67%{transform:rotate(0.8deg)}
-  67.71%{transform:rotate(1.0deg)}
-  68.75%{transform:rotate(1.2deg)}
-  69.79%{transform:rotate(1.6deg)}
-  70.83%{transform:rotate(1.8deg)}
-  71.88%{transform:rotate(2.0deg)}
-  72.92%{transform:rotate(2.6deg)}
-  73.96%{transform:rotate(4.1deg)}
-  75.00%{transform:rotate(8.0deg)}
-  76.04%{transform:rotate(27.8deg)}
-  77.08%{transform:rotate(23.2deg)}
-  78.12%{transform:rotate(9.0deg)}
-  79.17%{transform:rotate(5.3deg)}
-  80.21%{transform:rotate(3.6deg)}
-  81.25%{transform:rotate(2.9deg)}
-  82.29%{transform:rotate(2.1deg)}
-  83.33%{transform:rotate(1.1deg)}
-  84.38%{transform:rotate(0.5deg)}
-  85.42%{transform:rotate(0.0deg)}
-  86.46%{transform:rotate(-0.4deg)}
-  87.50%{transform:rotate(-0.9deg)}
-  88.54%{transform:rotate(-1.6deg)}
-  89.58%{transform:rotate(-2.3deg)}
-  90.62%{transform:rotate(-4.6deg)}
-  91.67%{transform:rotate(-12.7deg)}
-  92.71%{transform:rotate(-29.9deg)}
-  93.75%{transform:rotate(-29.9deg)}
-  94.79%{transform:rotate(-31.1deg)}
-  95.83%{transform:rotate(-57.2deg)}
-  96.88%{transform:rotate(-77.2deg)}
-  97.92%{transform:rotate(-79.1deg)}
-  98.96%{transform:rotate(-84.6deg)}
-  100.00%{transform:rotate(-85.0deg)}
-}
-@keyframes ghostFlip{
-  0.00%{transform:scaleX(1)}
-  39.58%{transform:scaleX(-1)}
-  77.08%{transform:scaleX(1)}
-  100.00%{transform:scaleX(1)}
-}
-@keyframes bite{
-  0%,2.50%{transform:translate(-50%,-50%) scale(0)}
-  3.90%{transform:translate(-50%,-50%) scale(1.1)}
-  5.20%{transform:translate(-50%,-50%) scale(1)}
-  9.00%{transform:translate(-50%,-50%) scale(1)}
-  15.00%{transform:translate(-50%,-50%) scale(0)}
-  100%{transform:translate(-50%,-50%) scale(0)}
-}
-
-/* the bite: a scallop on the button's edge. Visual only: never touches the hit area or the label */
-button.primary{position:relative; overflow:hidden}
+.toon .pup{will-change:transform}
 button.primary .bite{position:absolute; left:50%; top:100%; width:40px; height:40px;
   border-radius:50%; background:#0a1120; pointer-events:none;
   box-shadow:inset -5px 0 8px rgba(0,0,0,.55);
-  transform:translate(-50%,-50%) scale(0);
-  animation:bite 14s linear infinite}
-@media (prefers-reduced-motion: reduce){.toon{display:none} button.primary .bite{animation:none; transform:translate(-50%,-50%) scale(0)}}
-.paused .toon *,.paused button.primary .bite{animation-play-state:paused}
+  transform:translate(-50%,-50%) scale(0)}
+@media (prefers-reduced-motion: reduce){.toon{display:none!important}}
 .wrap{position:relative; z-index:1; max-width:720px; margin:0 auto;
   display:flex; flex-direction:column; min-height:calc(100dvh - 96px)}
 /* ---- header ---- */
@@ -392,7 +168,7 @@ footer a{color:#7f90aa}
 @keyframes sp{to{transform:rotate(360deg)}}
 
 /* ---- text plates: the cartoon runs behind these, the words always win ---- */
-.hero-copy{position:relative; padding:16px 16px 14px; margin:0 -2px 6px; border-radius:20px;
+.hero-copy{position:relative; padding:16px 16px 10px; margin:0 -2px 6px; border-radius:20px;
   background:linear-gradient(180deg,rgba(9,14,25,.90),rgba(9,14,25,.82));
   border:1px solid var(--line); box-shadow:0 16px 40px rgba(0,0,0,.34)}
 header{position:relative; z-index:2; padding:14px 12px 12px; margin:12px -2px 0; border-radius:16px;
@@ -403,8 +179,8 @@ footer{position:relative; z-index:2; padding:12px 14px; margin:14px -2px 0; bord
 .plats-lbl{background:rgba(9,14,25,.92); padding:5px 8px; border-radius:8px}
 
 /* room under the button for the chase to pass in the open */
-.hint{margin-top:52px}
-footer{margin-top:20px}
+.hint{margin-top:44px}
+footer{margin-top:6px}
 
 /* ---- wide screens: two columns, balanced, not a phone strip at the top ---- */
 @media(min-width:900px){
@@ -431,9 +207,9 @@ footer{margin-top:20px}
 <body>
 <div class="toon" aria-hidden="true">
   <div class="runner pac-run"><div class="flip"><div class="tilt"><div class="pac"></div></div></div></div>
-  <div class="runner g1"><div class="flip"><svg class="gsp" viewBox="0 0 36 40"><path d="M18 2a16 16 0 0 1 16 16v18l-5.3-4.6-5.4 4.6-5.3-4.6-5.4 4.6-5.3-4.6L2 36V18A16 16 0 0 1 18 2z" fill="#ff5c5c"/><ellipse cx="12" cy="17" rx="4.6" ry="5.2" fill="#fff"/><ellipse cx="24" cy="17" rx="4.6" ry="5.2" fill="#fff"/><circle cx="12.9" cy="17.7" r="2.3" fill="#1b2440"/><circle cx="24.9" cy="17.7" r="2.3" fill="#1b2440"/></svg></div></div>
-  <div class="runner g2"><div class="flip"><svg class="gsp" viewBox="0 0 36 40"><path d="M18 2a16 16 0 0 1 16 16v18l-5.3-4.6-5.4 4.6-5.3-4.6-5.4 4.6-5.3-4.6L2 36V18A16 16 0 0 1 18 2z" fill="#5ec8ff"/><ellipse cx="12" cy="17" rx="4.6" ry="5.2" fill="#fff"/><ellipse cx="24" cy="17" rx="4.6" ry="5.2" fill="#fff"/><circle cx="12.9" cy="17.7" r="2.3" fill="#1b2440"/><circle cx="24.9" cy="17.7" r="2.3" fill="#1b2440"/></svg></div></div>
-  <div class="runner g3"><div class="flip"><svg class="gsp" viewBox="0 0 36 40"><path d="M18 2a16 16 0 0 1 16 16v18l-5.3-4.6-5.4 4.6-5.3-4.6-5.4 4.6-5.3-4.6L2 36V18A16 16 0 0 1 18 2z" fill="#ff9ed2"/><ellipse cx="12" cy="17" rx="4.6" ry="5.2" fill="#fff"/><ellipse cx="24" cy="17" rx="4.6" ry="5.2" fill="#fff"/><circle cx="12.9" cy="17.7" r="2.3" fill="#1b2440"/><circle cx="24.9" cy="17.7" r="2.3" fill="#1b2440"/></svg></div></div>
+  <div class="runner g1"><div class="flip"><svg class="gsp" viewBox="0 0 36 40"><path d="M18 2a16 16 0 0 1 16 16v18l-5.3-4.6-5.4 4.6-5.3-4.6-5.4 4.6-5.3-4.6L2 36V18A16 16 0 0 1 18 2z" fill="#ff5c5c"/><ellipse cx="12" cy="17" rx="4.6" ry="5.2" fill="#fff"/><ellipse cx="24" cy="17" rx="4.6" ry="5.2" fill="#fff"/><g class="pup"><circle cx="12.9" cy="17.7" r="2.3" fill="#1b2440"/><circle cx="24.9" cy="17.7" r="2.3" fill="#1b2440"/></g></svg></div></div>
+  <div class="runner g2"><div class="flip"><svg class="gsp" viewBox="0 0 36 40"><path d="M18 2a16 16 0 0 1 16 16v18l-5.3-4.6-5.4 4.6-5.3-4.6-5.4 4.6-5.3-4.6L2 36V18A16 16 0 0 1 18 2z" fill="#5ec8ff"/><ellipse cx="12" cy="17" rx="4.6" ry="5.2" fill="#fff"/><ellipse cx="24" cy="17" rx="4.6" ry="5.2" fill="#fff"/><g class="pup"><circle cx="12.9" cy="17.7" r="2.3" fill="#1b2440"/><circle cx="24.9" cy="17.7" r="2.3" fill="#1b2440"/></g></svg></div></div>
+  <div class="runner g3"><div class="flip"><svg class="gsp" viewBox="0 0 36 40"><path d="M18 2a16 16 0 0 1 16 16v18l-5.3-4.6-5.4 4.6-5.3-4.6-5.4 4.6-5.3-4.6L2 36V18A16 16 0 0 1 18 2z" fill="#ff9ed2"/><ellipse cx="12" cy="17" rx="4.6" ry="5.2" fill="#fff"/><ellipse cx="24" cy="17" rx="4.6" ry="5.2" fill="#fff"/><g class="pup"><circle cx="12.9" cy="17.7" r="2.3" fill="#1b2440"/><circle cx="24.9" cy="17.7" r="2.3" fill="#1b2440"/></g></svg></div></div>
 </div>
 <div class="wrap">
   <header>
@@ -789,20 +565,118 @@ document.addEventListener('visibilitychange', () => {
 
 <script>
 (function(){
-  var go = document.getElementById('go'); if (!go) return;
-  var root = document.documentElement, raf = 0;
-  function set(){
-    var r = go.getBoundingClientRect();
-    root.style.setProperty('--bx', (r.left + r.width/2) + 'px');
-    root.style.setProperty('--by', (r.top + r.height/2) + 'px');
-    root.style.setProperty('--bw', r.width + 'px');
-    root.style.setProperty('--bh', r.height + 'px');
+  var go=document.getElementById('go'), toon=document.querySelector('.toon');
+  if(!go||!toon) return;
+  if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var pacRun=toon.querySelector('.pac-run'), pacTilt=toon.querySelector('.pac-run .tilt'),
+      pac=toon.querySelector('.pac'), bite=go.querySelector('.bite');
+  if(!pacRun||!pacTilt||!pac||!bite) return;
+  var G=[['g1',0.55],['g2',1.10],['g3',1.65]].map(function(a){
+    var r=toon.querySelector('.'+a[0]); if(!r) return null;
+    return {run:r, flip:r.querySelector('.flip'), pup:r.querySelector('.pup'), lag:a[1]};
+  }).filter(Boolean);
+
+  var DUR=12, N=320, pts=[], cum=[], per=1, speed=1, box={l:-9e9,t:-9e9,w:0,h:0};
+
+  function build(){
+    var r=go.getBoundingClientRect();
+    if(!r.width||!r.height) return false;
+    box={l:r.left,t:r.top,w:r.width,h:r.height};
+    var bx=r.left+r.width/2, by=r.top+r.height/2, hw=r.width/2, hh=r.height/2;
+    var edge=by+hh, lane=edge+22;
+    var C=[
+      [bx, edge],
+      [bx+48, lane],
+      [bx+hw*0.9, lane+2],
+      [bx+hw+46, lane-2],
+      [bx+hw+70, lane-24],
+      [bx+hw*0.35, lane-26],
+      [bx-hw-46, lane-22],
+      [bx-hw-66, lane+4],
+      [bx-48, lane+8],
+      [bx-8, edge+11]
+    ];
+    var n=C.length, K=[1,1,1,1,1,1,1,1,1,0.6], TG=[], i, j;
+    for(i=0;i<n;i++){
+      var a=C[(i-1+n)%n], b=C[(i+1)%n];
+      TG.push([(b[0]-a[0])*0.5*K[i],(b[1]-a[1])*0.5*K[i]]);
+    }
+    pts=[]; var seg=N/n;
+    for(i=0;i<n;i++){
+      var p0=C[i], p1=C[(i+1)%n], m0=TG[i], m1=TG[(i+1)%n];
+      for(j=0;j<seg;j++){
+        var u=j/seg, u2=u*u, u3=u2*u;
+        var h00=2*u3-3*u2+1, h10=u3-2*u2+u, h01=-2*u3+3*u2, h11=u3-u2;
+        pts.push([h00*p0[0]+h10*m0[0]+h01*p1[0]+h11*m1[0],
+                  h00*p0[1]+h10*m0[1]+h01*p1[1]+h11*m1[1]]);
+      }
+    }
+    cum=[0];
+    for(i=1;i<=pts.length;i++){
+      var A=pts[i-1], B=pts[i%pts.length];
+      var ddx=B[0]-A[0], ddy=B[1]-A[1];
+      cum.push(cum[i-1]+Math.sqrt(ddx*ddx+ddy*ddy));
+    }
+    per=cum[pts.length]||1;
+    speed=per/DUR;
+    toon.classList.add('on');
+    return true;
   }
-  function req(){ if (raf) return; raf = requestAnimationFrame(function(){ raf = 0; set(); }); }
-  set();
-  addEventListener('resize', req, {passive:true});
-  addEventListener('load', set);
-  if (window.ResizeObserver) new ResizeObserver(req).observe(go);
+
+  function at(sv){
+    sv=((sv%per)+per)%per;
+    var lo=0, hi=cum.length-1, mid;
+    while(lo<hi-1){ mid=(lo+hi)>>1; if(cum[mid]<=sv) lo=mid; else hi=mid; }
+    var seg=cum[lo+1]-cum[lo]||1, f=(sv-cum[lo])/seg;
+    var A=pts[lo%pts.length], B=pts[(lo+1)%pts.length];
+    var i0=(lo-3+pts.length)%pts.length, i1=(lo+4)%pts.length;
+    var dx=pts[i1][0]-pts[i0][0], dy=pts[i1][1]-pts[i0][1];
+    var m=Math.sqrt(dx*dx+dy*dy)||1;
+    return {x:A[0]+(B[0]-A[0])*f, y:A[1]+(B[1]-A[1])*f, dx:dx, ux:dx/m, uy:dy/m};
+  }
+
+  function mouth(deg){
+    var t2=Math.min(2.2, Math.tan(deg*Math.PI/360));
+    var h=34*t2;
+    return "path(evenodd,'M0 0 H34 V34 H0 Z M17 17 L34 "+(17-h).toFixed(1)+" L34 "+(17+h).toFixed(1)+" Z')";
+  }
+
+  var t0=0, raf=0, started=false;
+  function frame(now){
+    raf=requestAnimationFrame(frame);
+    if(!started){ started=true; t0=now; }
+    var t=(now-t0)/1000;
+    var r=go.getBoundingClientRect();
+    if(Math.abs(r.left-box.l)>0.5||Math.abs(r.top-box.t)>0.5||
+       Math.abs(r.width-box.w)>0.5||Math.abs(r.height-box.h)>0.5) build();
+    var sv=(t*speed)%per, p=at(sv);
+    pacRun.style.transform='translate3d('+p.x.toFixed(1)+'px,'+p.y.toFixed(1)+'px,0)';
+    var ang=Math.atan2(p.uy,Math.abs(p.ux))*180/Math.PI;
+    if(ang>22) ang=22; if(ang<-22) ang=-22;
+    pacTilt.style.transform='rotate('+ang.toFixed(1)+'deg)';
+    var near=Math.min(1, Math.max(0, 1-Math.min(sv,per-sv)/50));
+    var chew=0.5+0.5*Math.sin(t*Math.PI*13);
+    pac.style.clipPath=mouth(5+18*chew+22*near);
+    var since=sv/speed, sc=0;
+    if(since<0.10) sc=(since/0.10)*1.1;
+    else if(since<0.45) sc=1.1-0.1*((since-0.10)/0.35);
+    else if(since<1.50) sc=1-(since-0.45)/1.05;
+    bite.style.transform='translate(-50%,-50%) scale('+sc.toFixed(3)+')';
+    for(var i=0;i<G.length;i++){
+      var g=G[i], q=at(sv-g.lag*speed);
+      g.run.style.transform='translate3d('+q.x.toFixed(1)+'px,'+q.y.toFixed(1)+'px,0)';
+      g.flip.style.transform='scaleX('+(q.dx<0?-1:1)+')';
+      if(g.pup) g.pup.style.transform='translate('+(q.ux*1.7).toFixed(2)+','+(q.uy*1.7).toFixed(2)+')';
+    }
+  }
+
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden){ if(raf) cancelAnimationFrame(raf); raf=0; started=false; }
+    else if(!raf){ raf=requestAnimationFrame(frame); }
+  });
+  window.addEventListener('resize',function(){ build(); },{passive:true});
+
+  if(build()) raf=requestAnimationFrame(frame);
 })();
 </script>
 </body>

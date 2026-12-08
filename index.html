@@ -713,9 +713,14 @@ document.addEventListener('visibilitychange', () => {
     bite.style.left=clamp(S.biteX-bb.left,24,bb.width-24).toFixed(1)+'px';
     bite.style.transform='translate(-50%,-50%) scale('+sc.toFixed(3)+')';
 
+    var prev=null;
     for(var i=0;i<G.length;i++){
-      var g=G[i], q=sampleAt(S.gt-g.lag*1000);
+      var g=G[i], tt=S.gt-g.lag*1000, q=sampleAt(tt), guard=0;
+      while(q&&prev&&guard<44&&Math.sqrt((q.x-prev.x)*(q.x-prev.x)+(q.y-prev.y)*(q.y-prev.y))<27){
+        tt-=90; q=sampleAt(tt); guard++;
+      }
       if(!q) continue;
+      prev=q;
       var bob=Math.sin(now*0.0031+i*2.1)*1.4;
       g.run.style.transform='translate3d('+q.x.toFixed(1)+'px,'+(q.y+bob).toFixed(1)+'px,0)';
       g.flip.style.transform='scaleX('+(Math.cos(q.dir)<0?-1:1)+')';

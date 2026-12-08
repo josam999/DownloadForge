@@ -31,7 +31,7 @@ body{
   padding:0 18px calc(48px + env(safe-area-inset-bottom));
 }
 /* ---- chase scene ---- */
-.chase{position:relative; height:118px; margin:4px 0 6px; border-radius:16px; overflow:hidden;
+.chase{position:relative; height:124px; margin:4px 0 6px; border-radius:16px; overflow:hidden;
   background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));
   border:1px solid var(--line)}
 .chase svg{display:block; width:100%; height:100%}
@@ -90,7 +90,7 @@ body{
 @media (prefers-reduced-motion: reduce){.chase .g-grump,.chase .g-gun,.chase .g-flash,.chase .g-stars,.chase .g-pop,.chase .g-pip,.chase .g-sign,.chase .g-dust{animation:none}}
 .paused .chase .g-grump,.paused .chase .g-gun,.paused .chase .g-flash,.paused .chase .g-stars,
 .paused .chase .g-pop,.paused .chase .g-pip,.paused .chase .g-sign,.paused .chase .g-dust{animation-play-state:paused}
-@media(max-width:560px){.chase{height:104px; margin:2px 0 4px}}
+@media(max-width:560px){.chase{height:118px; margin:2px 0 4px}}
 .wrap{position:relative; z-index:1; max-width:720px; margin:0 auto;
   display:flex; flex-direction:column; min-height:calc(100dvh - 96px)}
 /* ---- header ---- */
@@ -229,58 +229,61 @@ footer a{color:#7f90aa}
   </header>
   <p class="insttip" id="insttip" hidden></p>
 
-  <div class="chase" aria-hidden="true">
+    <div class="chase" aria-hidden="true">
     <svg viewBox="0 0 340 120" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <linearGradient id="pipG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6ff0df"/><stop offset="1" stop-color="#2aa79a"/></linearGradient>
-        <linearGradient id="grumpG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7d8fb6"/><stop offset="1" stop-color="#3f4d68"/></linearGradient>
+        <linearGradient id="grumpG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8b9cc2"/><stop offset="1" stop-color="#3f4d68"/></linearGradient>
       </defs>
       <line class="ground" x1="8" y1="103" x2="332" y2="103"/>
-      <!-- the grump: boxy, heavy brow, toy pop-gun -->
-      <g class="g-grump" transform="translate(22,0)">
-        <g class="g-gun">
-          <rect x="40" y="58" width="26" height="9" rx="4.5" fill="#2f3a4e"/>
-          <circle cx="66" cy="62.5" r="7" fill="#2f3a4e"/>
-          <rect x="36" y="70" width="12" height="16" rx="5" fill="#2f3a4e"/>
-          <g class="g-flash">
-            <path d="M74 62.5l9-5-3 7 8 1-9 5 2-6z" fill="#ffd166"/>
+
+      <g transform="translate(24,0)">
+        <g class="g-grump">
+          <g class="g-gun">
+            <rect x="40" y="58" width="26" height="9" rx="4.5" fill="#2f3a4e"/>
+            <circle cx="66" cy="62.5" r="7" fill="#2f3a4e"/>
+            <rect x="36" y="70" width="12" height="16" rx="5" fill="#2f3a4e"/>
+            <g class="g-flash"><path d="M74 62.5l10-5.5-3.4 7.6 8.6 1.2-10 5.5 2.2-6.6z" fill="#ffd166"/></g>
+            <g class="g-stars"><path d="M78 57l2.4 4.6 5 .8-3.6 3.6.9 5-4.7-2.5-4.7 2.5.9-5-3.6-3.6 5-.8z" fill="#ffb340"/></g>
           </g>
-          <g class="g-stars">
-            <path d="M78 58l2.4 4.6 5 .8-3.6 3.6.9 5-4.7-2.5-4.7 2.5.9-5-3.6-3.6 5-.8z" fill="#ffb340" opacity=".9"/>
-          </g>
+          <rect x="8" y="50" width="44" height="42" rx="13" fill="url(#grumpG)"/>
+          <rect x="12" y="28" width="36" height="26" rx="9" fill="#a8b7d6"/>
+          <path d="M15 40l13-4M48 40l-13-4" stroke="#2b3547" stroke-width="4" stroke-linecap="round" fill="none"/>
+          <circle cx="24" cy="46" r="2.8" fill="#222b3a"/><circle cx="38" cy="46" r="2.8" fill="#222b3a"/>
+          <rect x="10" y="24" width="40" height="8" rx="4" fill="#ff9a3c"/>
+          <rect x="26" y="17" width="10" height="8" rx="3" fill="#ff9a3c" opacity=".85"/>
+          <path d="M28 63h7" stroke="#2b3547" stroke-width="2.4" stroke-linecap="round"/>
+          <rect x="14" y="90" width="11" height="13" rx="4" fill="#33405a"/>
+          <rect x="35" y="90" width="11" height="13" rx="4" fill="#33405a"/>
         </g>
-        <rect x="8" y="50" width="44" height="42" rx="13" fill="url(#grumpG)"/>
-        <rect x="12" y="28" width="36" height="26" rx="9" fill="#8ea0c4"/>
-        <path d="M15 40l13-4M48 40l-13-4" stroke="#2b3547" stroke-width="4" stroke-linecap="round" fill="none"/>
-        <circle cx="24" cy="45" r="2.6" fill="#222b3a"/><circle cx="38" cy="45" r="2.6" fill="#222b3a"/>
-        <rect x="10" y="24" width="40" height="8" rx="4" fill="#ff9a3c"/>
-        <rect x="26" y="17" width="10" height="8" rx="3" fill="#ff9a3c" opacity=".85"/>
-        <path d="M28 62h6" stroke="#2b3547" stroke-width="2.4" stroke-linecap="round"/>
-        <rect x="14" y="90" width="11" height="13" rx="4" fill="#33405a"/>
-        <rect x="35" y="90" width="11" height="13" rx="4" fill="#33405a"/>
       </g>
-      <!-- the sign it wants -->
-      <g class="g-sign" transform="translate(252,0)">
-        <rect x="0" y="44" width="30" height="34" rx="7" fill="#16233a" stroke="#ffb340" stroke-width="2.4"/>
-        <path d="M15 52v13" stroke="#ffb340" stroke-width="3.4" stroke-linecap="round"/>
-        <path d="M9.5 60.5l5.5 6 5.5-6" stroke="#ffb340" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-        <rect x="12.5" y="78" width="5" height="18" rx="2.5" fill="#ffb340" opacity=".7"/>
-        <rect x="4" y="94" width="22" height="5" rx="2.5" fill="#ffb340" opacity=".45"/>
+
+      <g transform="translate(250,0)">
+        <g class="g-sign">
+          <rect x="0" y="42" width="30" height="36" rx="8" fill="#16233a" stroke="#ffb340" stroke-width="2.4"/>
+          <path d="M15 50v14" stroke="#ffb340" stroke-width="3.6" stroke-linecap="round"/>
+          <path d="M9.5 59.5l5.5 6.5 5.5-6.5" stroke="#ffb340" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          <rect x="12.5" y="78" width="5" height="17" rx="2.5" fill="#ffb340" opacity=".75"/>
+          <rect x="4" y="93" width="22" height="5" rx="2.5" fill="#ffb340" opacity=".5"/>
+        </g>
       </g>
-      <!-- pip: round, one goggle eye, scarf, lightning tail -->
-      <g class="g-pip" transform="translate(206,0)">
-        <path d="M-2 74c-9 2-14-4-11-9" stroke="#2aa79a" stroke-width="3" fill="none" stroke-linecap="round"/>
-        <ellipse cx="14" cy="76" rx="14" ry="16" fill="url(#pipG)"/>
-        <circle cx="3" cy="52" r="7" fill="#2aa79a"/><circle cx="25" cy="52" r="7" fill="#2aa79a"/>
-        <circle cx="3" cy="52" r="3.4" fill="#9ff7ec"/><circle cx="25" cy="52" r="3.4" fill="#9ff7ec"/>
-        <circle cx="15" cy="66" r="10.5" fill="#eafaf8"/>
-        <circle cx="17" cy="66" r="5" fill="#16233a"/><circle cx="18.6" cy="64.4" r="1.6" fill="#fff"/>
-        <path d="M9 76c3 2 9 2 12 0" stroke="#ff9a3c" stroke-width="3.4" stroke-linecap="round" fill="none"/>
-        <rect x="4" y="90" width="8" height="12" rx="3.6" fill="#1f7f76"/>
-        <rect x="17" y="90" width="8" height="12" rx="3.6" fill="#1f7f76"/>
+
+      <g transform="translate(200,0)">
+        <g class="g-pip">
+          <path d="M-1 74c-10 3-15-4-11-10" stroke="#2aa79a" stroke-width="3" fill="none" stroke-linecap="round"/>
+          <ellipse cx="14" cy="76" rx="15" ry="17" fill="url(#pipG)"/>
+          <circle cx="2" cy="51" r="7.5" fill="#2aa79a"/><circle cx="26" cy="51" r="7.5" fill="#2aa79a"/>
+          <circle cx="2" cy="51" r="3.6" fill="#a6fbf0"/><circle cx="26" cy="51" r="3.6" fill="#a6fbf0"/>
+          <circle cx="15" cy="66" r="11" fill="#eafaf8"/>
+          <circle cx="17.5" cy="66" r="5.2" fill="#16233a"/><circle cx="19.2" cy="64.2" r="1.7" fill="#fff"/>
+          <path d="M9 77c3.5 2.4 9.5 2.4 13 0" stroke="#ff9a3c" stroke-width="3.6" stroke-linecap="round" fill="none"/>
+          <rect x="3" y="90" width="8.5" height="13" rx="3.8" fill="#1f7f76"/>
+          <rect x="17" y="90" width="8.5" height="13" rx="3.8" fill="#1f7f76"/>
+        </g>
       </g>
-      <g class="g-dust"><circle cx="196" cy="98" r="9" fill="#ffffff" opacity=".18"/></g>
-      <g class="g-pop"><text x="112" y="34" font-family="system-ui,sans-serif" font-size="15" font-weight="800" fill="#ffd166" letter-spacing=".06em">POP!</text></g>
+
+      <g class="g-dust"><circle cx="196" cy="97" r="10" fill="#ffffff" opacity=".2"/></g>
+      <g class="g-pop"><text x="118" y="30" font-family="system-ui,sans-serif" font-size="16" font-weight="800" fill="#ffd166" letter-spacing=".08em">POP!</text></g>
     </svg>
   </div>
 

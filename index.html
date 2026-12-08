@@ -30,22 +30,20 @@ body{
   -webkit-font-smoothing:antialiased; letter-spacing:.005em;
   padding:0 18px calc(26px + env(safe-area-inset-bottom));
 }
-/* ---- pac and the ghosts: one clock, anchored to the button ---- */
+/* ---- pac and the ghosts: free wander, bite anchored to the button ---- */
 .toon{position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden; display:none}
 .toon.on{display:block}
 .toon .runner{position:absolute; left:0; top:0; width:0; height:0; will-change:transform}
 .toon .flip{will-change:transform}
-.toon .pac{width:34px; height:34px; margin:-17px 0 0 -17px; border-radius:50%;
-  background:radial-gradient(circle at 34% 28%,#ffe98a,#ffd23f 55%,#f0b400);
-  box-shadow:0 2px 12px rgba(255,210,63,.35);
-  clip-path:path(evenodd,'M0 0 H34 V34 H0 Z M17 17 L34 2 L34 32 Z');
-  will-change:clip-path}
+.toon .tilt{will-change:transform}
+.toon .pac{display:block; width:34px; height:34px; margin:-17px 0 0 -17px}
 .toon .gsp{display:block; width:34px; height:38px; margin:-19px 0 0 -17px;
   filter:drop-shadow(0 2px 6px rgba(0,0,0,.45))}
 .toon .pup{will-change:transform}
-button.primary .bite{position:absolute; left:50%; top:100%; width:40px; height:40px;
-  border-radius:50%; background:#0a1120; pointer-events:none;
-  box-shadow:inset -5px 0 8px rgba(0,0,0,.55);
+button.primary{position:relative}
+button.primary .bite{position:absolute; left:50%; top:calc(100% + 1px); width:34px; height:34px;
+  border-radius:50%; background:#070c15; pointer-events:none;
+  clip-path:inset(0 0 50% 0);
   transform:translate(-50%,-50%) scale(0)}
 @media (prefers-reduced-motion: reduce){.toon{display:none!important}}
 .wrap{position:relative; z-index:1; max-width:720px; margin:0 auto;
@@ -206,7 +204,7 @@ footer{margin-top:6px}
 </head>
 <body>
 <div class="toon" aria-hidden="true">
-  <div class="runner pac-run"><div class="flip"><div class="tilt"><div class="pac"></div></div></div></div>
+  <div class="runner pac-run"><div class="flip"><div class="tilt"><svg class="pac" viewBox="0 0 34 34" aria-hidden="true"><defs><radialGradient id="pacg" cx="36%" cy="26%" r="78%"><stop offset="0" stop-color="#ffe98a"/><stop offset=".55" stop-color="#ffd23f"/><stop offset="1" stop-color="#f0b400"/></radialGradient></defs><path class="pacmouth" fill="url(#pacg)" fill-rule="evenodd" d="M1 17A16 16 0 1 0 33 17A16 16 0 1 0 1 17ZM17 17L33 12.4L33 21.6Z"/></svg></div></div></div>
   <div class="runner g1"><div class="flip"><svg class="gsp" viewBox="0 0 36 40"><path d="M18 2a16 16 0 0 1 16 16v18l-5.3-4.6-5.4 4.6-5.3-4.6-5.4 4.6-5.3-4.6L2 36V18A16 16 0 0 1 18 2z" fill="#ff5c5c"/><ellipse cx="12" cy="17" rx="4.6" ry="5.2" fill="#fff"/><ellipse cx="24" cy="17" rx="4.6" ry="5.2" fill="#fff"/><g class="pup"><circle cx="12.9" cy="17.7" r="2.3" fill="#1b2440"/><circle cx="24.9" cy="17.7" r="2.3" fill="#1b2440"/></g></svg></div></div>
   <div class="runner g2"><div class="flip"><svg class="gsp" viewBox="0 0 36 40"><path d="M18 2a16 16 0 0 1 16 16v18l-5.3-4.6-5.4 4.6-5.3-4.6-5.4 4.6-5.3-4.6L2 36V18A16 16 0 0 1 18 2z" fill="#5ec8ff"/><ellipse cx="12" cy="17" rx="4.6" ry="5.2" fill="#fff"/><ellipse cx="24" cy="17" rx="4.6" ry="5.2" fill="#fff"/><g class="pup"><circle cx="12.9" cy="17.7" r="2.3" fill="#1b2440"/><circle cx="24.9" cy="17.7" r="2.3" fill="#1b2440"/></g></svg></div></div>
   <div class="runner g3"><div class="flip"><svg class="gsp" viewBox="0 0 36 40"><path d="M18 2a16 16 0 0 1 16 16v18l-5.3-4.6-5.4 4.6-5.3-4.6-5.4 4.6-5.3-4.6L2 36V18A16 16 0 0 1 18 2z" fill="#ff9ed2"/><ellipse cx="12" cy="17" rx="4.6" ry="5.2" fill="#fff"/><ellipse cx="24" cy="17" rx="4.6" ry="5.2" fill="#fff"/><g class="pup"><circle cx="12.9" cy="17.7" r="2.3" fill="#1b2440"/><circle cx="24.9" cy="17.7" r="2.3" fill="#1b2440"/></g></svg></div></div>
@@ -569,115 +567,198 @@ document.addEventListener('visibilitychange', () => {
   if(!go||!toon) return;
   if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   var pacRun=toon.querySelector('.pac-run'), pacTilt=toon.querySelector('.pac-run .tilt'),
-      pac=toon.querySelector('.pac'), bite=go.querySelector('.bite');
-  if(!pacRun||!pacTilt||!pac||!bite) return;
-  var G=[['g1',0.55],['g2',1.10],['g3',1.65]].map(function(a){
+      pacFlip=toon.querySelector('.pac-run .flip'), pacMouth=toon.querySelector('.pacmouth'),
+      bite=go.querySelector('.bite');
+  if(!pacRun||!pacTilt||!pacFlip||!pacMouth||!bite) return;
+  var G=[['g1',0.62],['g2',1.24],['g3',1.86]].map(function(a){
     var r=toon.querySelector('.'+a[0]); if(!r) return null;
     return {run:r, flip:r.querySelector('.flip'), pup:r.querySelector('.pup'), lag:a[1]};
   }).filter(Boolean);
 
-  var DUR=12, N=320, pts=[], cum=[], per=1, speed=1, box={l:-9e9,t:-9e9,w:0,h:0};
+  var R=17, W=0, H=0, reg={l:0,r:0,t:0,b:0};
+  var S={x:0,y:0,dir:0,spd:0,want:96,mode:'go',until:0,tx:0,ty:0,legT:0,legMax:2,
+         biteT0:0,biteX:-999,legs:0,nextBite:3,seed:Math.random()*10,tilt:0,mouth:7,gt:0};
+  var hist=[], HMAX=1400;
 
-  function build(){
-    var r=go.getBoundingClientRect();
-    if(!r.width||!r.height) return false;
-    box={l:r.left,t:r.top,w:r.width,h:r.height};
-    var bx=r.left+r.width/2, by=r.top+r.height/2, hw=r.width/2, hh=r.height/2;
-    var edge=by+hh, lane=edge+22;
-    var C=[
-      [bx, edge],
-      [bx+48, lane],
-      [bx+hw*0.9, lane+2],
-      [bx+hw+46, lane-2],
-      [bx+hw+70, lane-24],
-      [bx+hw*0.35, lane-26],
-      [bx-hw-46, lane-22],
-      [bx-hw-66, lane+4],
-      [bx-48, lane+8],
-      [bx-8, edge+11]
-    ];
-    var n=C.length, K=[1,1,1,1,1,1,1,1,1,0.6], TG=[], i, j;
-    for(i=0;i<n;i++){
-      var a=C[(i-1+n)%n], b=C[(i+1)%n];
-      TG.push([(b[0]-a[0])*0.5*K[i],(b[1]-a[1])*0.5*K[i]]);
-    }
-    pts=[]; var seg=N/n;
-    for(i=0;i<n;i++){
-      var p0=C[i], p1=C[(i+1)%n], m0=TG[i], m1=TG[(i+1)%n];
-      for(j=0;j<seg;j++){
-        var u=j/seg, u2=u*u, u3=u2*u;
-        var h00=2*u3-3*u2+1, h10=u3-2*u2+u, h01=-2*u3+3*u2, h11=u3-u2;
-        pts.push([h00*p0[0]+h10*m0[0]+h01*p1[0]+h11*m1[0],
-                  h00*p0[1]+h10*m0[1]+h01*p1[1]+h11*m1[1]]);
-      }
-    }
-    cum=[0];
-    for(i=1;i<=pts.length;i++){
-      var A=pts[i-1], B=pts[i%pts.length];
-      var ddx=B[0]-A[0], ddy=B[1]-A[1];
-      cum.push(cum[i-1]+Math.sqrt(ddx*ddx+ddy*ddy));
-    }
-    per=cum[pts.length]||1;
-    speed=per/DUR;
-    toon.classList.add('on');
+  function rnd(a,b){return a+Math.random()*(b-a);}
+  function clamp(v,a,b){return v<a?a:v>b?b:v;}
+  function ang(a){while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a;}
+
+  function measure(){
+    W=window.innerWidth; H=window.innerHeight;
+    var b=go.getBoundingClientRect();
+    if(!b.width||!b.height) return false;
+    var f=document.querySelector('footer'), ft=f?f.getBoundingClientRect().top:H;
+    var cards=[].slice.call(document.querySelectorAll('main > .card')).filter(function(c){
+      return c.offsetHeight>4 && !c.classList.contains('hidden');
+    });
+    var lim=Math.min(H-10, ft-10);
+    if(cards.length){ var ct=cards[0].getBoundingClientRect().top-10; if(ct>0) lim=Math.min(lim,ct); }
+    reg.l=26; reg.r=W-26;
+    reg.t=Math.max(b.bottom-10, 24);
+    reg.b=lim;
+    if(reg.b-reg.t<70) reg.b=Math.min(H-10, reg.t+70);
+    if(reg.b-reg.t<70) reg.t=Math.max(10, reg.b-70);
+    if(!S.x){ S.x=(reg.l+reg.r)/2; S.y=(reg.t+reg.b)/2; S.dir=rnd(-Math.PI,Math.PI); pick(true); }
+    S.x=clamp(S.x,reg.l+R,reg.r-R); S.y=clamp(S.y,reg.t+R,reg.b-R);
     return true;
   }
 
-  function at(sv){
-    sv=((sv%per)+per)%per;
-    var lo=0, hi=cum.length-1, mid;
-    while(lo<hi-1){ mid=(lo+hi)>>1; if(cum[mid]<=sv) lo=mid; else hi=mid; }
-    var seg=cum[lo+1]-cum[lo]||1, f=(sv-cum[lo])/seg;
-    var A=pts[lo%pts.length], B=pts[(lo+1)%pts.length];
-    var i0=(lo-3+pts.length)%pts.length, i1=(lo+4)%pts.length;
-    var dx=pts[i1][0]-pts[i0][0], dy=pts[i1][1]-pts[i0][1];
-    var m=Math.sqrt(dx*dx+dy*dy)||1;
-    return {x:A[0]+(B[0]-A[0])*f, y:A[1]+(B[1]-A[1])*f, dx:dx, ux:dx/m, uy:dy/m};
+  function pick(first){
+    var r=Math.random(), y;
+    if(r<0.58) y=rnd(reg.t, Math.min(reg.t+56, reg.b));
+    else if(r<0.80) y=rnd(Math.max(reg.t, reg.b-46), reg.b);
+    else y=rnd(reg.t, reg.b);
+    var x=rnd(reg.l+6, reg.r-6);
+    var dx=x-S.x, dy=y-S.y;
+    if(Math.sqrt(dx*dx+dy*dy)<90) x=clamp(S.x+(dx>=0?1:-1)*rnd(90,180), reg.l+6, reg.r-6);
+    S.tx=x; S.ty=y; S.legT=0; S.legMax=rnd(1.0,2.2);
+    S.want=first?92:rnd(72,134);
+    if(S.mode!=='approach') S.mode='go';
   }
 
-  function mouth(deg){
-    var t2=Math.min(2.2, Math.tan(deg*Math.PI/360));
-    var h=34*t2;
-    return "path(evenodd,'M0 0 H34 V34 H0 Z M17 17 L34 "+(17-h).toFixed(1)+" L34 "+(17+h).toFixed(1)+" Z')";
+  function bitePoint(){
+    var b=go.getBoundingClientRect();
+    var x=clamp(b.left+b.width*rnd(0.22,0.78), reg.l+R, reg.r-R);
+    S.tx=x; S.ty=b.bottom+R-8; S.mode='approach'; S.legT=0; S.legMax=2.4; S.want=rnd(78,118);
   }
 
-  var t0=0, raf=0, started=false;
-  function frame(now){
-    raf=requestAnimationFrame(frame);
-    if(!started){ started=true; t0=now; }
-    var t=(now-t0)/1000;
-    var r=go.getBoundingClientRect();
-    if(Math.abs(r.left-box.l)>0.5||Math.abs(r.top-box.t)>0.5||
-       Math.abs(r.width-box.w)>0.5||Math.abs(r.height-box.h)>0.5) build();
-    var sv=(t*speed)%per, p=at(sv);
-    pacRun.style.transform='translate3d('+p.x.toFixed(1)+'px,'+p.y.toFixed(1)+'px,0)';
-    var ang=Math.atan2(p.uy,Math.abs(p.ux))*180/Math.PI;
-    if(ang>22) ang=22; if(ang<-22) ang=-22;
-    pacTilt.style.transform='rotate('+ang.toFixed(1)+'deg)';
-    var near=Math.min(1, Math.max(0, 1-Math.min(sv,per-sv)/50));
-    var chew=0.5+0.5*Math.sin(t*Math.PI*13);
-    pac.style.clipPath=mouth(5+18*chew+22*near);
-    var since=sv/speed, sc=0;
-    if(since<0.10) sc=(since/0.10)*1.1;
-    else if(since<0.45) sc=1.1-0.1*((since-0.10)/0.35);
-    else if(since<1.50) sc=1-(since-0.45)/1.05;
+  function startBite(now){
+    S.mode='bite'; S.until=now+1520; S.biteT0=now; S.biteX=S.x; S.want=0;
+  }
+
+  function step(dt, now){
+    S.gt+=dt*1000*clamp((S.spd-8)/50,0,1);
+    if(S.mode==='bite'){
+      S.spd=Math.max(0,S.spd-1100*dt);
+      S.x+=Math.cos(S.dir)*S.spd*dt; S.y+=Math.sin(S.dir)*S.spd*dt;
+      if(now>=S.until){ S.mode='go'; S.legs=0; S.nextBite=3+Math.floor(rnd(0,3)); pick(); }
+      return;
+    }
+    var dx=S.tx-S.x, dy=S.ty-S.y, d=Math.sqrt(dx*dx+dy*dy)||0.001;
+    if(S.mode==='pause'){
+      S.spd=Math.max(0,S.spd-420*dt);
+      if(now>=S.until) pick();
+    }else{
+      var want=Math.atan2(dy,dx);
+      var maxT=3.6*dt;
+      S.dir+=clamp(ang(want-S.dir),-maxT,maxT);
+      S.dir+=Math.sin(now*0.0021+S.seed)*0.6*dt;
+      var tgt=S.want*(d<72?Math.max(0.2,d/72):1);
+      if(S.spd<tgt) S.spd=Math.min(tgt,S.spd+270*dt);
+      else S.spd=Math.max(tgt,S.spd-380*dt);
+      S.legT+=dt;
+      if(S.mode==='approach'){
+        if(d<14||S.legT>S.legMax*2.2) startBite(now);
+      }else if(d<18||S.legT>S.legMax*1.9){
+        S.legs++;
+        if(S.legs>=S.nextBite) bitePoint();
+        else if(Math.random()<0.28){ S.mode='pause'; S.until=now+rnd(140,560); }
+        else pick();
+      }
+    }
+    S.x+=Math.cos(S.dir)*S.spd*dt; S.y+=Math.sin(S.dir)*S.spd*dt;
+    var wall=false;
+    if(S.x<reg.l+R){S.x=reg.l+R;wall=true;} if(S.x>reg.r-R){S.x=reg.r-R;wall=true;}
+    if(S.y<reg.t+R){S.y=reg.t+R;wall=true;} if(S.y>reg.b-R){S.y=reg.b-R;wall=true;}
+    if(wall){ S.tx=clamp(S.tx,reg.l+R+10,reg.r-R-10); S.ty=clamp(S.ty,reg.t+R+10,reg.b-R-10); }
+  }
+
+  function sampleAt(tt){
+    var n=hist.length; if(!n) return null;
+    if(tt<=hist[0].t) return hist[0];
+    if(tt>=hist[n-1].t) return hist[n-1];
+    var lo=0, hi=n-1, m;
+    while(lo<hi-1){ m=(lo+hi)>>1; if(hist[m].t<=tt) lo=m; else hi=m; }
+    var a=hist[lo], b=hist[hi], f=(tt-a.t)/((b.t-a.t)||1);
+    return {x:a.x+(b.x-a.x)*f, y:a.y+(b.y-a.y)*f, dir:a.dir};
+  }
+
+  function draw(now){
+    hist.push({t:now,x:S.x,y:S.y,dir:S.dir});
+    if(hist.length>HMAX) hist.splice(0,hist.length-HMAX);
+    var cut=S.gt-2600;
+    while(hist.length>3 && hist[0].t<cut) hist.shift();
+
+    pacRun.style.transform='translate3d('+S.x.toFixed(1)+'px,'+S.y.toFixed(1)+'px,0)';
+    pacFlip.style.transform='scaleX('+(Math.cos(S.dir)<0?-1:1)+')';
+
+    var wantTilt;
+    if(S.mode==='bite') wantTilt=-90;
+    else {
+      var v=Math.sin(S.dir)*S.spd, hz=Math.abs(Math.cos(S.dir)*S.spd)+1;
+      wantTilt=clamp(Math.atan2(v,hz)*0.6*180/Math.PI,-18,18);
+      if(Math.cos(S.dir)<0) wantTilt=-wantTilt;
+    }
+    S.tilt+=(wantTilt-S.tilt)*0.14;
+    pacTilt.style.transform='rotate('+S.tilt.toFixed(2)+'deg)';
+
+    var wantM;
+    if(S.mode==='bite') wantM=35;
+    else if(S.mode==='approach') wantM=15;
+    else wantM=6+7*Math.abs(Math.sin(now*0.0042));
+    S.mouth+=(wantM-S.mouth)*0.18;
+    var hh=16*Math.tan(S.mouth*Math.PI/180);
+    pacMouth.setAttribute('d','M1 17A16 16 0 1 0 33 17A16 16 0 1 0 1 17ZM17 17L33 '
+      +(17-hh).toFixed(2)+'L33 '+(17+hh).toFixed(2)+'Z');
+
+    var sc=0;
+    if(S.mode==='bite'){
+      var e=(now-S.biteT0)/1000;
+      if(e<0.09) sc=e/0.09;
+      else if(e<0.28) sc=1;
+      else if(e<1.24) sc=1-(e-0.28)/0.96;
+    }
+    var bb=go.getBoundingClientRect();
+    bite.style.left=clamp(S.biteX-bb.left,24,bb.width-24).toFixed(1)+'px';
     bite.style.transform='translate(-50%,-50%) scale('+sc.toFixed(3)+')';
+
     for(var i=0;i<G.length;i++){
-      var g=G[i], q=at(sv-g.lag*speed);
-      g.run.style.transform='translate3d('+q.x.toFixed(1)+'px,'+q.y.toFixed(1)+'px,0)';
-      g.flip.style.transform='scaleX('+(q.dx<0?-1:1)+')';
-      if(g.pup) g.pup.style.transform='translate('+(q.ux*1.7).toFixed(2)+','+(q.uy*1.7).toFixed(2)+')';
+      var g=G[i], q=sampleAt(S.gt-g.lag*1000);
+      if(!q) continue;
+      var bob=Math.sin(now*0.0031+i*2.1)*1.4;
+      g.run.style.transform='translate3d('+q.x.toFixed(1)+'px,'+(q.y+bob).toFixed(1)+'px,0)';
+      g.flip.style.transform='scaleX('+(Math.cos(q.dir)<0?-1:1)+')';
+      if(g.pup) g.pup.style.transform='translate('+(Math.cos(q.dir)*1.7).toFixed(2)+','
+        +(Math.sin(q.dir)*1.0).toFixed(2)+')';
     }
   }
 
-  document.addEventListener('visibilitychange',function(){
-    if(document.hidden){ if(raf) cancelAnimationFrame(raf); raf=0; started=false; }
-    else if(!raf){ raf=requestAnimationFrame(frame); }
-  });
-  window.addEventListener('resize',function(){ build(); },{passive:true});
+  var raf=0, last=0;
+  function frame(now){
+    raf=requestAnimationFrame(frame);
+    if(!last){ last=now; return; }
+    var dt=(now-last)/1000; last=now;
+    if(dt>0.1) dt=0.1;
+    if(dt<=0) return;
+    step(dt, now);
+    draw(now);
+  }
 
-  if(build()) raf=requestAnimationFrame(frame);
+  function seedHist(){
+    hist=[];
+    var t0=performance.now();
+    S.gt=t0;
+    for(var i=0;i<240;i++) hist.push({t:t0-3400+i*14.2,x:S.x,y:S.y,dir:S.dir});
+  }
+
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden){ if(raf) cancelAnimationFrame(raf); raf=0; last=0; }
+    else if(!raf){ seedHist(); raf=requestAnimationFrame(frame); }
+  });
+  var rt=0;
+  window.addEventListener('resize',function(){
+    clearTimeout(rt);
+    rt=setTimeout(function(){ measure(); },120);
+  },{passive:true});
+
+  if(measure()){
+    seedHist();
+    toon.classList.add('on');
+    raf=requestAnimationFrame(frame);
+  }
 })();
 </script>
 </body>
 </html>
+

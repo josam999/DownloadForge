@@ -30,14 +30,67 @@ body{
   -webkit-font-smoothing:antialiased; letter-spacing:.005em;
   padding:0 18px calc(48px + env(safe-area-inset-bottom));
 }
-/* ---- watermark ---- */
-.wm{position:fixed; inset:0; display:grid; place-items:center; pointer-events:none; z-index:0; overflow:hidden}
-.wm svg{width:min(140vw,1100px); height:auto; opacity:.055}
-.wm .word{
-  position:absolute; left:50%; top:50%; font-weight:800; font-size:clamp(52px,15vw,150px);
-  letter-spacing:-.035em; color:#fff; opacity:.03; white-space:nowrap;
-  transform:translate(-50%,-50%) rotate(-8deg);
+/* ---- chase scene ---- */
+.chase{position:relative; height:118px; margin:4px 0 6px; border-radius:16px; overflow:hidden;
+  background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));
+  border:1px solid var(--line)}
+.chase svg{display:block; width:100%; height:100%}
+.chase .ground{stroke:rgba(255,255,255,.10); stroke-width:2; stroke-linecap:round}
+.chase .g-grump{animation:grumpWalk 7s linear infinite}
+.chase .g-gun{animation:recoil 7s linear infinite; transform-box:fill-box; transform-origin:20% 60%}
+.chase .g-flash{animation:flash 7s linear infinite; transform-box:fill-box; transform-origin:center}
+.chase .g-stars{animation:stars 7s linear infinite}
+.chase .g-pop{animation:popText 7s linear infinite; transform-box:fill-box; transform-origin:center}
+.chase .g-pip{animation:pipRun 7s linear infinite}
+.chase .g-sign{animation:signGrab 7s linear infinite; transform-box:fill-box; transform-origin:50% 90%}
+.chase .g-dust{animation:dust 7s linear infinite; transform-box:fill-box; transform-origin:center}
+@keyframes grumpWalk{
+  0%{transform:translateX(-96px)} 9%{transform:translateX(0)} 20%{transform:translateX(4px)}
+  34%{transform:translateX(1px)} 46%{transform:translateX(6px)} 58%{transform:translateX(2px)}
+  72%{transform:translateX(-14px)} 96%,100%{transform:translateX(-96px)}
 }
+@keyframes recoil{
+  0%,18%,21%,33%,36%,100%{transform:translate(0,0) rotate(0)}
+  19%{transform:translate(-4px,1px) rotate(-7deg)} 35%{transform:translate(-4px,1px) rotate(-7deg)}
+}
+@keyframes flash{
+  0%,17.5%,22%,32.5%,37%,100%{opacity:0; transform:scale(.35)}
+  19%{opacity:1; transform:scale(1.1)} 20%{opacity:.85; transform:scale(1.25)}
+  34%{opacity:1; transform:scale(1.1)} 35%{opacity:.85; transform:scale(1.25)}
+}
+@keyframes stars{
+  0%,18.6%,27%,33.6%,42%,100%{opacity:0; transform:translate(0,0) scale(.6)}
+  20%{opacity:1; transform:translate(26px,-9px) scale(1)}
+  25%{opacity:0; transform:translate(56px,-16px) scale(1.15)}
+  35%{opacity:1; transform:translate(26px,-6px) scale(1)}
+  40%{opacity:0; transform:translate(58px,-13px) scale(1.15)}
+}
+@keyframes popText{
+  0%,17.8%,24%,32.8%,39%,100%{opacity:0; transform:scale(.7)}
+  19.5%{opacity:1; transform:scale(1)} 23%{opacity:0; transform:scale(1.12)}
+  34.5%{opacity:1; transform:scale(1)} 38%{opacity:0; transform:scale(1.12)}
+}
+@keyframes pipRun{
+  0%,16%{transform:translate(0,0) rotate(0)} 19%{transform:translate(-5px,-13px) rotate(-9deg)}
+  23%{transform:translate(0,0) rotate(0)} 33%{transform:translate(0,0) rotate(0)}
+  35.5%{transform:translate(6px,-14px) rotate(8deg)} 39.5%{transform:translate(0,0) rotate(0)}
+  47%{transform:translate(40px,0) rotate(-3deg)} 50%{transform:translate(44px,0) rotate(-6deg)}
+  52%{transform:translate(60px,0)} 86%{transform:translate(150px,0)}
+  97%,100%{transform:translate(240px,0)}
+}
+@keyframes signGrab{
+  0%,45%{opacity:0; transform:translate(0,0) rotate(0)} 47%{opacity:1; transform:translate(0,0) rotate(-8deg)}
+  52%,86%{opacity:1; transform:translate(106px,0) rotate(-8deg)}
+  96%,100%{opacity:1; transform:translate(196px,0) rotate(-8deg)}
+}
+@keyframes dust{
+  0%,49%,57%,100%{opacity:0; transform:scale(.5)} 52%{opacity:.5; transform:scale(1)}
+  55%{opacity:0; transform:scale(1.3)}
+}
+@media (prefers-reduced-motion: reduce){.chase .g-grump,.chase .g-gun,.chase .g-flash,.chase .g-stars,.chase .g-pop,.chase .g-pip,.chase .g-sign,.chase .g-dust{animation:none}}
+.paused .chase .g-grump,.paused .chase .g-gun,.paused .chase .g-flash,.paused .chase .g-stars,
+.paused .chase .g-pop,.paused .chase .g-pip,.paused .chase .g-sign,.paused .chase .g-dust{animation-play-state:paused}
+@media(max-width:560px){.chase{height:104px; margin:2px 0 4px}}
 .wrap{position:relative; z-index:1; max-width:720px; margin:0 auto;
   display:flex; flex-direction:column; min-height:calc(100dvh - 96px)}
 /* ---- header ---- */
@@ -161,21 +214,6 @@ footer a{color:#7f90aa}
 </head>
 <body>
 
-<div class="wm" aria-hidden="true">
-  <svg viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <defs>
-      <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#ffb340"/><stop offset="1" stop-color="#ff7a45"/>
-      </linearGradient>
-    </defs>
-    <rect x="14" y="14" width="172" height="172" rx="46" stroke="url(#g)" stroke-width="7"/>
-    <path d="M100 52v64" stroke="url(#g)" stroke-width="12" stroke-linecap="round"/>
-    <path d="M72 92l28 30 28-30" stroke="url(#g)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M58 146h84" stroke="url(#g)" stroke-width="12" stroke-linecap="round"/>
-  </svg>
-  <div class="word">DownloadForge</div>
-</div>
-
 <div class="wrap">
   <header>
     <div class="mark">
@@ -190,6 +228,61 @@ footer a{color:#7f90aa}
     <button class="inst" id="inst" type="button" hidden>Install app</button>
   </header>
   <p class="insttip" id="insttip" hidden></p>
+
+  <div class="chase" aria-hidden="true">
+    <svg viewBox="0 0 340 120" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="pipG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6ff0df"/><stop offset="1" stop-color="#2aa79a"/></linearGradient>
+        <linearGradient id="grumpG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7d8fb6"/><stop offset="1" stop-color="#3f4d68"/></linearGradient>
+      </defs>
+      <line class="ground" x1="8" y1="103" x2="332" y2="103"/>
+      <!-- the grump: boxy, heavy brow, toy pop-gun -->
+      <g class="g-grump" transform="translate(22,0)">
+        <g class="g-gun">
+          <rect x="40" y="58" width="26" height="9" rx="4.5" fill="#2f3a4e"/>
+          <circle cx="66" cy="62.5" r="7" fill="#2f3a4e"/>
+          <rect x="36" y="70" width="12" height="16" rx="5" fill="#2f3a4e"/>
+          <g class="g-flash">
+            <path d="M74 62.5l9-5-3 7 8 1-9 5 2-6z" fill="#ffd166"/>
+          </g>
+          <g class="g-stars">
+            <path d="M78 58l2.4 4.6 5 .8-3.6 3.6.9 5-4.7-2.5-4.7 2.5.9-5-3.6-3.6 5-.8z" fill="#ffb340" opacity=".9"/>
+          </g>
+        </g>
+        <rect x="8" y="50" width="44" height="42" rx="13" fill="url(#grumpG)"/>
+        <rect x="12" y="28" width="36" height="26" rx="9" fill="#8ea0c4"/>
+        <path d="M15 40l13-4M48 40l-13-4" stroke="#2b3547" stroke-width="4" stroke-linecap="round" fill="none"/>
+        <circle cx="24" cy="45" r="2.6" fill="#222b3a"/><circle cx="38" cy="45" r="2.6" fill="#222b3a"/>
+        <rect x="10" y="24" width="40" height="8" rx="4" fill="#ff9a3c"/>
+        <rect x="26" y="17" width="10" height="8" rx="3" fill="#ff9a3c" opacity=".85"/>
+        <path d="M28 62h6" stroke="#2b3547" stroke-width="2.4" stroke-linecap="round"/>
+        <rect x="14" y="90" width="11" height="13" rx="4" fill="#33405a"/>
+        <rect x="35" y="90" width="11" height="13" rx="4" fill="#33405a"/>
+      </g>
+      <!-- the sign it wants -->
+      <g class="g-sign" transform="translate(252,0)">
+        <rect x="0" y="44" width="30" height="34" rx="7" fill="#16233a" stroke="#ffb340" stroke-width="2.4"/>
+        <path d="M15 52v13" stroke="#ffb340" stroke-width="3.4" stroke-linecap="round"/>
+        <path d="M9.5 60.5l5.5 6 5.5-6" stroke="#ffb340" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <rect x="12.5" y="78" width="5" height="18" rx="2.5" fill="#ffb340" opacity=".7"/>
+        <rect x="4" y="94" width="22" height="5" rx="2.5" fill="#ffb340" opacity=".45"/>
+      </g>
+      <!-- pip: round, one goggle eye, scarf, lightning tail -->
+      <g class="g-pip" transform="translate(206,0)">
+        <path d="M-2 74c-9 2-14-4-11-9" stroke="#2aa79a" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <ellipse cx="14" cy="76" rx="14" ry="16" fill="url(#pipG)"/>
+        <circle cx="3" cy="52" r="7" fill="#2aa79a"/><circle cx="25" cy="52" r="7" fill="#2aa79a"/>
+        <circle cx="3" cy="52" r="3.4" fill="#9ff7ec"/><circle cx="25" cy="52" r="3.4" fill="#9ff7ec"/>
+        <circle cx="15" cy="66" r="10.5" fill="#eafaf8"/>
+        <circle cx="17" cy="66" r="5" fill="#16233a"/><circle cx="18.6" cy="64.4" r="1.6" fill="#fff"/>
+        <path d="M9 76c3 2 9 2 12 0" stroke="#ff9a3c" stroke-width="3.4" stroke-linecap="round" fill="none"/>
+        <rect x="4" y="90" width="8" height="12" rx="3.6" fill="#1f7f76"/>
+        <rect x="17" y="90" width="8" height="12" rx="3.6" fill="#1f7f76"/>
+      </g>
+      <g class="g-dust"><circle cx="196" cy="98" r="9" fill="#ffffff" opacity=".18"/></g>
+      <g class="g-pop"><text x="112" y="34" font-family="system-ui,sans-serif" font-size="15" font-weight="800" fill="#ffd166" letter-spacing=".06em">POP!</text></g>
+    </svg>
+  </div>
 
   <main>
     <section class="hero">
@@ -520,6 +613,10 @@ if ('serviceWorker' in navigator) {
 }
 
 el.retry.addEventListener('click', () => { if (lastPick) start(lastPick); });
+
+document.addEventListener('visibilitychange', () => {
+  document.documentElement.classList.toggle('paused', document.hidden);
+});
 </script>
 </body>
 </html>

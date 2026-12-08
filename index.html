@@ -300,6 +300,7 @@ const fmtDur = (s) => {
   const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = Math.floor(s%60);
   return (h ? h + ':' + String(m).padStart(2,'0') : m) + ':' + String(x).padStart(2,'0');
 };
+const fmtWait = (s) => (s >= 90 ? Math.round(s / 60) + ' min' : Math.max(1, Math.round(s)) + 's');
 const say = (msg, bad) => { el.hint.textContent = msg || ''; el.hint.className = 'hint' + (bad ? ' bad' : ''); };
 
 $('paste').addEventListener('click', async () => {
@@ -368,7 +369,7 @@ function render() {
   el.note.textContent = tab === 'video'
     ? ('Video and sound are joined on the server, so the file you get plays everywhere.'
        + (hasConv
-          ? ' A converted file\'s size is only known once it has been made, so those options show no size until they are ready, and then it is the real one.'
+          ? ' A converted file\'s size is only known once it has been made, so those options show no size until they are ready, and then it is the real one. The server makes that file after the download, so it takes a while; the bar says how long is left.'
           : '')
        + (hasConv && dur > 600
           ? ' A conversion of a video this long takes a long time on the free server; a size the site already has is much faster.'
@@ -427,10 +428,19 @@ async function poll() {
     const pct = Math.max(0, Math.min(100, Math.round(j.progress || 0)));
     el.fill.style.width = pct + '%';
     el.pct.textContent = pct + '%';
-    const stages = { preparing:'Preparing…', downloading:'Downloading…', processing:'Joining video and sound…' };
+    const stages = { preparing:'Preparing…', downloading:'Downloading…',
+      processing:'Joining video and sound…', converting:'Making the file…' };
     el.stage.innerHTML = (j.stage === 'done' ? 'Ready' : (stages[j.stage] || j.stage || 'Working…'));
     if (j.stage === 'downloading' && j.total) {
       el.jmeta.textContent = fmtSize(j.downloaded || 0) + ' of ' + fmtSize(j.total);
+    }
+    // a bar that sits still has to say why: how long it has been going, and how
+    // much is left once the server can measure it
+    if (j.stage === 'processing' || j.stage === 'converting') {
+      const secs = j.started ? Math.max(0, Math.round(Date.now() / 1000 - j.started)) : 0;
+      const left = j.eta ? 'about ' + fmtWait(j.eta) + ' left' : fmtWait(secs) + ' so far';
+      const label = lastPick ? String(lastPick.label || '').split(' · ')[0] : '';
+      el.jmeta.textContent = (j.stage === 'converting' && label ? 'Making ' + label + ' · ' : '') + left;
     }
     if (j.stage === 'done') {
       clearInterval(timer);

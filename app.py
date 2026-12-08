@@ -419,6 +419,20 @@ def media_dims(path: Path) -> Tuple[int, int]:
 TARGET_HEIGHTS = (1080, 480, 360)
 
 
+def _codec_short(codec: object) -> str:
+    """'vp09' -> 'VP9', so the label stays short enough for one line on a phone."""
+    c = str(codec or "").lower()
+    if c.startswith("vp09") or c == "vp9":
+        return "VP9"
+    if c.startswith("avc") or c == "h264":
+        return "H264"
+    if c.startswith("hev") or c in ("h265", "hevc"):
+        return "H265"
+    if c.startswith("av01") or c == "av1":
+        return "AV1"
+    return c.upper() or "SOURCE"
+
+
 def _target_label(h: int) -> str:
     return "2160p · 4K" if h == 2160 else f"{h}p"
 
@@ -465,7 +479,7 @@ def finalize_video_options(options: List[Dict[str, Any]]) -> List[Dict[str, Any]
             # offered at all; the page says what the codec is and what the
             # h264 fallback below it is.
             out.append({**v, "label": _target_label(h) + " · "
-                        + str(v.get("codec") or "source").upper() + " as it is"})
+                        + _codec_short(v.get("codec"))})
             continue
         out.append({
             "id": f"g{h}", "label": _target_label(h) + " · converted", "height": h,

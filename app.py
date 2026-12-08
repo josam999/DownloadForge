@@ -353,6 +353,36 @@ def media_duration(path: Path) -> float:
         return 0.0
 
 
+DIMS_RE = re.compile(r"Video:.*?(\d{2,5})x(\d{2,5})")
+
+
+def media_dims(path: Path) -> Tuple[int, int]:
+    """The file's own picture size, read from the file itself."""
+    if not FFMPEG:
+        return (0, 0)
+    probe = Path(FFMPEG) / "ffprobe"
+    if probe.exists():
+        try:
+            r = subprocess.run([str(probe), "-v", "error", "-select_streams", "v:0",
+                                "-show_entries", "stream=width,height",
+                                "-of", "csv=p=0", str(path)],
+                               capture_output=True, text=True, timeout=60)
+            parts = (r.stdout or "").strip().split(",")
+            if len(parts) >= 2 and parts[0].strip().isdigit() and parts[1].strip().isdigit():
+                return (int(parts[0]), int(parts[1]))
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        r = subprocess.run([str(Path(FFMPEG) / "ffmpeg"), "-hide_banner", "-i", str(path)],
+                           capture_output=True, text=True, timeout=60)
+        m = DIMS_RE.search(r.stderr or "")
+        if m:
+            return (int(m.group(1)), int(m.group(2)))
+    except Exception:  # noqa: BLE001
+        pass
+    return (0, 0)
+
+
 TARGET_HEIGHTS = (2160, 1080, 480, 360)
 
 
@@ -374,7 +404,11 @@ def finalize_video_options(options: List[Dict[str, Any]]) -> List[Dict[str, Any]
         h = v.get("height")
         if not h:
             continue
-        h = int(h)
+        # "1080p" means the short side: a portrait 1080x1920 source is a 1080p
+        # file already, so it is offered as itself instead of being re-encoded
+        # down to 1080 tall for no gain.
+        w = v.get("width") or 0
+        h = min(int(h), int(w)) if w else int(h)
         cur = by_height.get(h)
         # Prefer a real video stream over a progressive "one file" rendition.
         if cur is None or (str(cur.get("id", "")).startswith("p") and not str(v.get("id", "")).startswith("p")):
@@ -423,6 +457,7 @@ def build_video_options(ydl, info) -> List[Dict[str, Any]]:
             "id": f"v{real_h}",
             "label": label,
             "height": real_h,
+            "width": max((f.get("width") or 0) for f in picked) or None,
             "ext": "mp4",
             "size": size,
             "approx": merged or not known,
@@ -453,7 +488,7 @@ def build_video_options(ydl, info) -> List[Dict[str, Any]]:
         fps = f.get("fps") or 0
         label = f"{h}p" + (f" {int(fps)}fps" if fps >= 50 else "")
         out.append({
-            "id": f"v{h}", "label": label, "height": h,
+            "id": f"v{h}", "label": label, "height": h, "width": f.get("width"),
             "ext": f.get("ext") or "mp4",
             "size": int(size) if size else None,
             "approx": not bool(size),
@@ -948,15 +983,28 @@ def _run_job(job_id: str, url: str, kind: str, choice: str):
         if gen_height:
             # the source may not have said how long it is; the file always knows
             total_s = total_s or media_duration(out)
-            _set(job_id, stage="converting", progress=90.0, eta=None, speed=None)
+            src_w, src_h = media_dims(out)
+            short = min(src_w, src_h) if (src_w and src_h) else 0
             scaled = d / "converted.mp4"
-            ffmpeg_progress(job_id, ["-i", str(out),
-                                     "-vf", f"scale=-2:{gen_height}",
-                                     "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-                                     "-c:a", "aac", "-b:a", "128k",
-                                     "-movflags", "+faststart", str(scaled)],
-                            total_s, start_pct=90.0, end_pct=99.0,
-                            timeout_s=max(420.0, total_s * 12.0), stage="converting")
+            if short and gen_height >= short:
+                # nothing to scale: copy the streams into mp4 instead of re-encoding
+                _set(job_id, stage="converting", progress=95.0, eta=None, speed=None,
+                     mode="copy")
+                ffmpeg_progress(job_id, ["-i", str(out), "-c", "copy",
+                                         "-movflags", "+faststart", str(scaled)],
+                                total_s, start_pct=95.0, end_pct=99.0, timeout_s=300.0,
+                                stage="converting")
+            else:
+                _set(job_id, stage="converting", progress=90.0, eta=None, speed=None,
+                     mode="encode")
+                # scale the short side, so a portrait file keeps its shape
+                vf = f"scale={gen_height}:-2" if src_h > src_w else f"scale=-2:{gen_height}"
+                ffmpeg_progress(job_id, ["-i", str(out), "-vf", vf,
+                                         "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                                         "-c:a", "aac", "-b:a", "128k",
+                                         "-movflags", "+faststart", str(scaled)],
+                                total_s, start_pct=90.0, end_pct=99.0,
+                                timeout_s=max(420.0, total_s * 12.0), stage="converting")
             out = scaled
         size = out.stat().st_size
         if size > MAX_BYTES:

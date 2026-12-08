@@ -31,7 +31,7 @@ body{
   padding:0 18px calc(26px + env(safe-area-inset-bottom));
 }
 /* ---- pac and the ghosts: free wander, bite anchored to the button ---- */
-.toon{position:fixed; inset:0; z-index:1; pointer-events:none; overflow:hidden; display:none}
+.toon{position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden; display:none}
 .toon.on{display:block}
 .toon .runner{position:absolute; left:0; top:0; width:0; height:0; will-change:transform}
 .toon .flip{will-change:transform}
@@ -40,16 +40,13 @@ body{
 .toon .gsp{display:block; width:34px; height:38px; margin:-19px 0 0 -17px;
   filter:drop-shadow(0 2px 6px rgba(0,0,0,.45))}
 .toon .pup{will-change:transform}
-button.primary{position:relative; z-index:3}
+button.primary{position:relative}
 button.primary .bite{position:absolute; left:50%; top:calc(100% + 1px); width:34px; height:34px;
   border-radius:50%; background:#070c15; pointer-events:none;
   clip-path:inset(0 0 50% 0);
   transform:translate(-50%,-50%) scale(0)}
-.hero-copy{position:relative; z-index:2}
-.card{position:relative; z-index:2}
-.field{position:relative; z-index:3}
 @media (prefers-reduced-motion: reduce){.toon{display:none!important}}
-.wrap{position:relative; max-width:720px; margin:0 auto;
+.wrap{position:relative; z-index:1; max-width:720px; margin:0 auto;
   display:flex; flex-direction:column; min-height:calc(100dvh - 96px)}
 /* ---- header ---- */
 header{display:flex; align-items:center; gap:12px; padding:26px 2px 10px}
@@ -591,20 +588,9 @@ document.addEventListener('visibilitychange', () => {
     W=window.innerWidth; H=window.innerHeight;
     var b=go.getBoundingClientRect();
     if(!b.width||!b.height) return false;
-    var f=document.querySelector('footer'), ft=f?f.getBoundingClientRect().top:H;
-    var cards=[].slice.call(document.querySelectorAll('main > .card')).filter(function(c){
-      return c.offsetHeight>4 && !c.classList.contains('hidden');
-    });
-    var lim=Math.min(H-10, ft-10);
-    if(cards.length){ var ct=cards[0].getBoundingClientRect().top-10; if(ct>0) lim=Math.min(lim,ct); }
-    reg.l=26; reg.r=W-26;
-    reg.t=Math.max(b.bottom-10, 24);
-    reg.b=lim;
-    if(reg.b-reg.t<70) reg.b=Math.min(H-10, reg.t+70);
-    if(reg.b-reg.t<70) reg.t=Math.max(10, reg.b-70);
-    var cp=document.querySelector('.hero-copy');
-    if(cp){ var cb=cp.getBoundingClientRect().bottom;
-      if(cb>reg.t && cb<reg.b-64) reg.t=cb+10; }
+    reg.l=12; reg.r=W-12;
+    reg.t=12; reg.b=H-12;
+    if(reg.b-reg.t<90) reg.b=reg.t+90;
     if(!S.x){ S.x=(reg.l+reg.r)/2; S.y=(reg.t+reg.b)/2; S.dir=rnd(-Math.PI,Math.PI); pick(true); }
     S.x=clamp(S.x,reg.l+R,reg.r-R); S.y=clamp(S.y,reg.t+R,reg.b-R);
     return true;

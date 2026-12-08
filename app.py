@@ -459,14 +459,11 @@ def finalize_video_options(options: List[Dict[str, Any]]) -> List[Dict[str, Any]
             out.append({**v, "label": _target_label(h)})
             continue
         if v is not None and h == best and best == best_all:
-            # the source itself is the right size but its codec may not play:
-            # offer the h264 file he asked for, and keep the untouched file
-            # beside it as the fast one
-            out.append({
-                "id": f"g{h}", "label": _target_label(h) + " · H264", "height": h,
-                "ext": "mp4", "size": None, "approx": True, "generated": True,
-                "codec": "h264",
-            })
+            # the source itself is the right size: offer it untouched and first.
+            # There is no h264 rendition to offer at the source, and re-encoding
+            # this picture here takes minutes on the free host, so it is not
+            # offered at all; the page says what the codec is and what the
+            # h264 fallback below it is.
             out.append({**v, "label": _target_label(h) + " · "
                         + str(v.get("codec") or "source").upper() + " as it is"})
             continue

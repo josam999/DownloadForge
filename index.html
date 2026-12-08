@@ -41,7 +41,7 @@ body{
   filter:drop-shadow(0 2px 6px rgba(0,0,0,.45))}
 .toon .pup{will-change:transform}
 button.primary{position:relative}
-button.primary .bite{position:absolute; left:50%; top:calc(100% + 1px); width:38px; height:38px;
+button.primary .bite{position:absolute; left:50%; top:calc(100% + 1px); width:34px; height:34px;
   border-radius:50%; background:#070c15; pointer-events:none;
   clip-path:inset(0 0 50% 0);
   transform:translate(-50%,-50%) scale(0)}
@@ -577,7 +577,7 @@ document.addEventListener('visibilitychange', () => {
 
   var R=17, W=0, H=0, reg={l:0,r:0,t:0,b:0};
   var S={x:0,y:0,dir:0,spd:0,want:96,mode:'go',until:0,tx:0,ty:0,legT:0,legMax:2,
-         biteT0:0,biteX:-999,legs:0,nextBite:3,seed:Math.random()*10,tilt:0,mouth:7};
+         biteT0:0,biteX:-999,legs:0,nextBite:3,seed:Math.random()*10,tilt:0,mouth:7,gt:0};
   var hist=[], HMAX=1400;
 
   function rnd(a,b){return a+Math.random()*(b-a);}
@@ -595,7 +595,7 @@ document.addEventListener('visibilitychange', () => {
     var lim=Math.min(H-10, ft-10);
     if(cards.length){ var ct=cards[0].getBoundingClientRect().top-10; if(ct>0) lim=Math.min(lim,ct); }
     reg.l=26; reg.r=W-26;
-    reg.t=Math.max(b.bottom+16, 24);
+    reg.t=Math.max(b.bottom+4, 24);
     reg.b=lim;
     if(reg.b-reg.t<70) reg.b=Math.min(H-10, reg.t+70);
     if(reg.b-reg.t<70) reg.t=Math.max(10, reg.b-70);
@@ -620,7 +620,7 @@ document.addEventListener('visibilitychange', () => {
   function bitePoint(){
     var b=go.getBoundingClientRect();
     var x=clamp(b.left+b.width*rnd(0.22,0.78), reg.l+R, reg.r-R);
-    S.tx=x; S.ty=b.bottom+R+3; S.mode='approach'; S.legT=0; S.legMax=2.4; S.want=rnd(78,118);
+    S.tx=x; S.ty=b.bottom+R+2; S.mode='approach'; S.legT=0; S.legMax=2.4; S.want=rnd(78,118);
   }
 
   function startBite(now){
@@ -628,6 +628,7 @@ document.addEventListener('visibilitychange', () => {
   }
 
   function step(dt, now){
+    S.gt+=dt*clamp((S.spd-8)/50,0,1);
     if(S.mode==='bite'){
       S.spd=Math.max(0,S.spd-1100*dt);
       S.x+=Math.cos(S.dir)*S.spd*dt; S.y+=Math.sin(S.dir)*S.spd*dt;
@@ -713,7 +714,7 @@ document.addEventListener('visibilitychange', () => {
     bite.style.transform='translate(-50%,-50%) scale('+sc.toFixed(3)+')';
 
     for(var i=0;i<G.length;i++){
-      var g=G[i], q=sampleAt(now-g.lag*1000);
+      var g=G[i], q=sampleAt(S.gt-g.lag*1000);
       if(!q) continue;
       var bob=Math.sin(now*0.0031+i*2.1)*1.4;
       g.run.style.transform='translate3d('+q.x.toFixed(1)+'px,'+(q.y+bob).toFixed(1)+'px,0)';
@@ -737,6 +738,7 @@ document.addEventListener('visibilitychange', () => {
   function seedHist(){
     hist=[];
     var t0=performance.now();
+    S.gt=t0;
     for(var i=0;i<240;i++) hist.push({t:t0-3400+i*14.2,x:S.x,y:S.y,dir:S.dir});
   }
 

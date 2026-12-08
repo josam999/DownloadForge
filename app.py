@@ -356,6 +356,39 @@ def media_duration(path: Path) -> float:
 DIMS_RE = re.compile(r"Video:.*?(\d{2,5})x(\d{2,5})")
 
 
+CODEC_RE = re.compile(r"Video:\s*([A-Za-z0-9_]+)")
+
+
+def media_vcodec(path: Path) -> str:
+    """The picture codec of the file itself, lowercase."""
+    if not FFMPEG:
+        return ""
+    probe = Path(FFMPEG) / "ffprobe"
+    if probe.exists():
+        try:
+            r = subprocess.run([str(probe), "-v", "error", "-select_streams", "v:0",
+                                "-show_entries", "stream=codec_name",
+                                "-of", "csv=p=0", str(path)],
+                               capture_output=True, text=True, timeout=60)
+            got = (r.stdout or "").strip().split(",")[0].strip().lower()
+            if got:
+                return got
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        r = subprocess.run([str(Path(FFMPEG) / "ffmpeg"), "-hide_banner", "-i", str(path)],
+                           capture_output=True, text=True, timeout=60)
+        m = CODEC_RE.search(r.stderr or "")
+        if m:
+            return m.group(1).lower()
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
+PLAYS_EVERYWHERE = ("h264", "avc1", "avc")
+
+
 def media_dims(path: Path) -> Tuple[int, int]:
     """The file's own picture size, read from the file itself."""
     if not FFMPEG:
@@ -383,7 +416,7 @@ def media_dims(path: Path) -> Tuple[int, int]:
     return (0, 0)
 
 
-TARGET_HEIGHTS = (2160, 1080, 480, 360)
+TARGET_HEIGHTS = (1080, 480, 360)
 
 
 def _target_label(h: int) -> str:
@@ -415,14 +448,27 @@ def finalize_video_options(options: List[Dict[str, Any]]) -> List[Dict[str, Any]
             by_height[h] = v
     if not by_height:
         return []
-    best = max(by_height)
+    best_all = max(by_height)
+    best = min(best_all, TARGET_HEIGHTS[0])
     wanted = {h for h in TARGET_HEIGHTS if h <= best}
     wanted.add(best)
     out: List[Dict[str, Any]] = []
     for h in sorted(wanted, reverse=True):
         v = by_height.get(h)
-        if v is not None:
+        if v is not None and str(v.get("codec") or "").lower() in PLAYS_EVERYWHERE:
             out.append({**v, "label": _target_label(h)})
+            continue
+        if v is not None and h == best and best == best_all:
+            # the source itself is the right size but its codec may not play:
+            # offer the h264 file he asked for, and keep the untouched file
+            # beside it as the fast one
+            out.append({
+                "id": f"g{h}", "label": _target_label(h) + " · H264", "height": h,
+                "ext": "mp4", "size": None, "approx": True, "generated": True,
+                "codec": "h264",
+            })
+            out.append({**v, "label": _target_label(h) + " · "
+                        + str(v.get("codec") or "source").upper() + " as it is"})
             continue
         out.append({
             "id": f"g{h}", "label": _target_label(h) + " · converted", "height": h,
@@ -986,7 +1032,7 @@ def _run_job(job_id: str, url: str, kind: str, choice: str):
             src_w, src_h = media_dims(out)
             short = min(src_w, src_h) if (src_w and src_h) else 0
             scaled = d / "converted.mp4"
-            if short and gen_height >= short:
+            if short and gen_height >= short and media_vcodec(out) in PLAYS_EVERYWHERE:
                 # nothing to scale: copy the streams into mp4 instead of re-encoding
                 _set(job_id, stage="converting", progress=95.0, eta=None, speed=None,
                      mode="copy")

@@ -30,69 +30,53 @@ body{
   -webkit-font-smoothing:antialiased; letter-spacing:.005em;
   padding:0 18px calc(48px + env(safe-area-inset-bottom));
 }
-/* ---- chase scene ---- */
-.chase{position:relative; height:150px; margin:4px 0 6px; border-radius:16px; overflow:hidden;
-  background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));
-  border:1px solid var(--line)}
-.chase svg{display:block; width:100%; height:100%; max-width:700px; margin:0 auto}
-.chase .ground{stroke:rgba(255,255,255,.10); stroke-width:2; stroke-linecap:round}
-.chase .g-grump{animation:grumpWalk 7s linear infinite}
-.chase .g-gun{animation:recoil 7s linear infinite; transform-box:fill-box; transform-origin:20% 60%}
-.chase .g-flash{animation:flash 7s linear infinite; transform-box:fill-box; transform-origin:center}
-.chase .g-stars{animation:stars 7s linear infinite}
-.chase .g-pop{animation:popText 7s linear infinite; transform-box:fill-box; transform-origin:center}
-.chase .g-pip{animation:pipRun 7s linear infinite}
-.chase .g-sign{animation:signGrab 7s linear infinite; transform-box:fill-box; transform-origin:50% 90%}
-.chase .g-dust{animation:dust 7s linear infinite; transform-box:fill-box; transform-origin:center}
-@keyframes grumpWalk{
-  0%{transform:translateX(-96px)} 9%{transform:translateX(0)} 20%{transform:translateX(4px)}
-  34%{transform:translateX(1px)} 46%{transform:translateX(6px)} 58%{transform:translateX(2px)}
-  72%{transform:translateX(-14px)} 96%,100%{transform:translateX(-96px)}
+/* ---- running toons (full viewport, never blocks the page) ---- */
+.hero h1,.sub,.sub2,.plats-lbl{text-shadow:0 1px 10px rgba(7,12,21,.95),0 0 22px rgba(7,12,21,.8)}
+.toon{position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden}
+.toon .runner{position:absolute; left:0; top:0; width:0; height:0;
+  will-change:transform; animation:toonPath 26s linear infinite}
+.toon .flip{animation:toonFlip 26s steps(1,end) infinite}
+.toon svg{display:block; overflow:visible; animation:toonBob .36s ease-in-out infinite}
+.toon .cat svg{width:156px; height:144px; margin:-124px 0 0 -74px}
+.toon .mouse svg{width:112px; height:103px; margin:-88px 0 0 -54px}
+.toon .m-run{animation-delay:-2.9s}
+.toon .m-flip{animation-delay:-2.9s}
+.toon .m-svg{animation-delay:-.11s}
+@keyframes toonPath{
+  0%{transform:translate(-18vw,30vh)}
+  11%{transform:translate(12vw,15vh)}
+  24%{transform:translate(42vw,42vh)}
+  37%{transform:translate(72vw,20vh)}
+  49%{transform:translate(113vw,36vh)}
+  49.001%{transform:translate(113vw,36vh)}
+  61%{transform:translate(82vw,60vh)}
+  74%{transform:translate(48vw,76vh)}
+  87%{transform:translate(14vw,62vh)}
+  100%{transform:translate(-18vw,30vh)}
 }
-@keyframes recoil{
-  0%,18%,21%,33%,36%,100%{transform:translate(0,0) rotate(0)}
-  19%{transform:translate(-4px,1px) rotate(-7deg)} 35%{transform:translate(-4px,1px) rotate(-7deg)}
+@keyframes toonFlip{
+  0%{transform:scaleX(1)}
+  49%{transform:scaleX(1)}
+  49.001%{transform:scaleX(-1)}
+  100%{transform:scaleX(-1)}
 }
-@keyframes flash{
-  0%,17.5%,22%,32.5%,37%,100%{opacity:0; transform:scale(.35)}
-  19%{opacity:1; transform:scale(1.1)} 20%{opacity:.85; transform:scale(1.25)}
-  34%{opacity:1; transform:scale(1.1)} 35%{opacity:.85; transform:scale(1.25)}
-}
-@keyframes stars{
-  0%,18.6%,27%,33.6%,42%,100%{opacity:0; transform:translate(0,0) scale(.6)}
-  20%{opacity:1; transform:translate(26px,-9px) scale(1)}
-  25%{opacity:0; transform:translate(56px,-16px) scale(1.15)}
-  35%{opacity:1; transform:translate(26px,-6px) scale(1)}
-  40%{opacity:0; transform:translate(58px,-13px) scale(1.15)}
-}
-@keyframes popText{
-  0%,17.8%,24%,32.8%,39%,100%{opacity:0; transform:scale(.7)}
-  19.5%{opacity:1; transform:scale(1)} 23%{opacity:0; transform:scale(1.12)}
-  34.5%{opacity:1; transform:scale(1)} 38%{opacity:0; transform:scale(1.12)}
-}
-@keyframes pipRun{
-  0%,16%{transform:translate(0,0) rotate(0)} 19%{transform:translate(-5px,-13px) rotate(-9deg)}
-  23%{transform:translate(0,0) rotate(0)} 33%{transform:translate(0,0) rotate(0)}
-  35.5%{transform:translate(6px,-14px) rotate(8deg)} 39.5%{transform:translate(0,0) rotate(0)}
-  47%{transform:translate(40px,0) rotate(-3deg)} 50%{transform:translate(44px,0) rotate(-6deg)}
-  52%{transform:translate(60px,0)} 86%{transform:translate(150px,0)}
-  97%,100%{transform:translate(240px,0)}
-}
-@keyframes signGrab{
-  0%,45%{opacity:1; transform:translate(0,0) rotate(0)}
-  47%{opacity:1; transform:translate(26px,-6px) rotate(-9deg)}
-  52%{opacity:1; transform:translate(42px,-6px) rotate(-9deg)}
-  86%{opacity:1; transform:translate(132px,-6px) rotate(-9deg)}
-  97%,100%{opacity:1; transform:translate(222px,-6px) rotate(-9deg)}
-}
-@keyframes dust{
-  0%,49%,57%,100%{opacity:0; transform:scale(.5)} 52%{opacity:.5; transform:scale(1)}
-  55%{opacity:0; transform:scale(1.3)}
-}
-@media (prefers-reduced-motion: reduce){.chase .g-grump,.chase .g-gun,.chase .g-flash,.chase .g-stars,.chase .g-pop,.chase .g-pip,.chase .g-sign,.chase .g-dust{animation:none}}
-.paused .chase .g-grump,.paused .chase .g-gun,.paused .chase .g-flash,.paused .chase .g-stars,
-.paused .chase .g-pop,.paused .chase .g-pip,.paused .chase .g-sign,.paused .chase .g-dust{animation-play-state:paused}
-@media(max-width:560px){.chase{height:118px; margin:2px 0 4px}}
+@keyframes toonBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+.toon .legA,.toon .legB,.toon .armA,.toon .armB,.toon .tail,.toon .head{
+  transform-box:fill-box}
+.toon .legA{transform-origin:50% 6%; animation:strideA .36s linear infinite}
+.toon .legB{transform-origin:50% 6%; animation:strideB .36s linear infinite}
+.toon .armA{transform-origin:50% 8%; animation:strideB .36s linear infinite}
+.toon .armB{transform-origin:50% 8%; animation:strideA .36s linear infinite}
+.toon .tail{transform-origin:88% 20%; animation:tailWave .52s ease-in-out infinite}
+.toon .head{transform-origin:50% 90%; animation:headBob .36s ease-in-out infinite}
+@keyframes strideA{0%{transform:rotate(16deg)}25%{transform:rotate(2deg)}50%{transform:rotate(-15deg)}75%{transform:rotate(0deg)}100%{transform:rotate(16deg)}}
+@keyframes strideB{0%{transform:rotate(-15deg)}25%{transform:rotate(0deg)}50%{transform:rotate(16deg)}75%{transform:rotate(2deg)}100%{transform:rotate(-15deg)}}
+@keyframes tailWave{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(9deg)}}
+@keyframes headBob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-1.5px) rotate(-1.5deg)}}
+@media (prefers-reduced-motion: reduce){.toon{display:none}}
+.paused .toon *{animation-play-state:paused}
+@media(max-width:560px){.toon .cat svg{width:124px;height:115px;margin:-99px 0 0 -59px}
+  .toon .mouse svg{width:92px;height:85px;margin:-72px 0 0 -44px}}
 .wrap{position:relative; z-index:1; max-width:720px; margin:0 auto;
   display:flex; flex-direction:column; min-height:calc(100dvh - 96px)}
 /* ---- header ---- */
@@ -215,7 +199,104 @@ footer a{color:#7f90aa}
 </style>
 </head>
 <body>
-
+<div class="toon" aria-hidden="true">
+ <div class="runner m-run"><div class="flip m-flip"><div class="mouse"><svg viewBox="0 0 190 175" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <linearGradient id="mf" x1=".15" y1="0" x2=".7" y2="1">
+  <stop offset="0" stop-color="#e0a668"/><stop offset=".45" stop-color="#ab6f3c"/><stop offset="1" stop-color="#784724"/></linearGradient>
+ <linearGradient id="mb" x1=".2" y1="0" x2=".6" y2="1">
+  <stop offset="0" stop-color="#fdf3e4"/><stop offset="1" stop-color="#e3cfb4"/></linearGradient>
+</defs>
+<g transform="translate(84,124)"><g class="tail"><path d="M0 0C-24 10 -42 2 -42 -16" fill="none" stroke="#0a1119" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M0 0C-24 10 -42 2 -42 -16" fill="none" stroke="#ab6f3c" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+<g transform="translate(100,100)"><g class="armB"><path d="M0 0C-8 10 -16 13 -24 8" fill="none" stroke="#0a1119" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M0 0C-8 10 -16 13 -24 8" fill="none" stroke="#6d4220" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M-24 8a7 7 0 1 0-1 0z" fill="#f8f2e7" stroke="#0a1119" stroke-width="2.8"/></g></g>
+<g transform="translate(98,124)"><g class="legB"><path d="M0 0C-8 8 -13 15 -15 23" fill="none" stroke="#0a1119" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/><path d="M-30 22h18c7 0 10 3 10 7s-4 7 -10 7h-18c-6 0 -9 -3 -9 -7s3 -7 9 -7z" fill="#0a1119" stroke="#0a1119" stroke-width="8" stroke-linejoin="round"/><path d="M0 0C-8 8 -13 15 -15 23" fill="none" stroke="#6d4220" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M-30 22h18c7 0 10 3 10 7s-4 7 -10 7h-18c-6 0 -9 -3 -9 -7s3 -7 9 -7z" fill="#8f5a2f"/><path d="M-30 22h18c7 0 10 3 10 7s-4 7 -10 7h-18c-6 0 -9 -3 -9 -7s3 -7 9 -7z" fill="none" stroke="#0a1119" stroke-width="1.4" opacity=".35"/></g></g>
+<g>
+ <path d="M118 84C98 82 78 92 76 108c-2 14 8 22 22 22 14 0 22-8 22-22 0-11-2-24-2-24z" fill="#0a1119" stroke="#0a1119" stroke-width="8.5" stroke-linejoin="round"/>
+ <path d="M118 84C98 82 78 92 76 108c-2 14 8 22 22 22 14 0 22-8 22-22 0-11-2-24-2-24z" fill="url(#mf)"/>
+ <path d="M110 94c-14 4-22 12-22 24 0 9 6 15 15 17-5-10-2-26 7-41z" fill="#e0a668" opacity=".4"/>
+</g>
+<g class="head">
+ <circle cx="106" cy="34" r="14" fill="#0a1119"/>
+ <circle cx="130" cy="30" r="16" fill="#0a1119"/>
+ <ellipse cx="130" cy="64" rx="27" ry="25" fill="#0a1119"/>
+ <ellipse cx="146" cy="80" rx="16" ry="11" fill="#0a1119"/>
+ <circle cx="106" cy="34" r="14" fill="#ab6f3c"/>
+ <circle cx="106" cy="35" r="8" fill="#ffb0c4"/>
+ <circle cx="130" cy="30" r="16" fill="#ab6f3c"/>
+ <circle cx="130" cy="31" r="9" fill="#ffb0c4"/>
+ <ellipse cx="130" cy="64" rx="27" ry="25" fill="url(#mf)"/>
+ <ellipse cx="146" cy="80" rx="16" ry="11" fill="url(#mb)"/>
+ <g fill="none" stroke="#0a1119" stroke-linecap="round" stroke-linejoin="round">
+  <ellipse cx="140" cy="57" rx="9.5" ry="11.5" fill="#fff" stroke-width="2.8"/>
+  <ellipse cx="120" cy="57" rx="8" ry="10" fill="#fff" stroke-width="2.8"/>
+  <circle cx="143" cy="59" r="4.4" fill="#0a1119" stroke="none"/>
+  <circle cx="122" cy="59" r="3.8" fill="#0a1119" stroke="none"/>
+  <circle cx="145" cy="56" r="1.7" fill="#fff" stroke="none"/>
+  <circle cx="124" cy="56" r="1.5" fill="#fff" stroke="none"/>
+  <path d="M131 45c4-4 11-4 15 0" stroke-width="3.4"/>
+  <path d="M112 46c4-3 9-3 12 0" stroke-width="3"/>
+  <path d="M151 74c4-1 7 1 6 4-1 2-4 3-7 1z" fill="#0a1119" stroke-width="2.4"/>
+  <path d="M151 81c-2 4-7 6-11 4" stroke-width="2.4"/>
+  <path d="M157 70c6-2 11-2 14 1M157 76c6 0 11 2 13 5" stroke-width="1.6"/>
+ </g>
+</g>
+<g transform="translate(114,122)"><g class="legA"><path d="M0 0C8 8 13 15 15 23" fill="none" stroke="#0a1119" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 22h18c7 0 10 3 10 7s-4 7 -10 7H2c-6 0 -9 -3 -9 -7s3 -7 9 -7z" fill="#0a1119" stroke="#0a1119" stroke-width="8" stroke-linejoin="round"/><path d="M0 0C8 8 13 15 15 23" fill="none" stroke="#ab6f3c" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 22h18c7 0 10 3 10 7s-4 7 -10 7H2c-6 0 -9 -3 -9 -7s3 -7 9 -7z" fill="#c48a52"/><path d="M2 22h18c7 0 10 3 10 7s-4 7 -10 7H2c-6 0 -9 -3 -9 -7s3 -7 9 -7z" fill="none" stroke="#0a1119" stroke-width="1.4" opacity=".35"/></g></g>
+<g transform="translate(112,104)"><g class="armA"><path d="M0 0C12 10 24 14 34 10" fill="none" stroke="#0a1119" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M0 0C12 10 24 14 34 10" fill="none" stroke="#c48a52" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M34 10a7.5 7.5 0 1 0-1 0z" fill="#f8f2e7" stroke="#0a1119" stroke-width="2.8"/><g transform="translate(34 4) rotate(10)">
+ <rect x="-11" y="-16" width="27" height="34" rx="6" fill="#0a1119" stroke="#0a1119" stroke-width="7"/>
+ <rect x="-11" y="-16" width="27" height="34" rx="6" fill="#16233a" stroke="#ffb340" stroke-width="2.4"/>
+ <rect x="-6" y="-11" width="17" height="12" rx="2.5" fill="#0d1522" stroke="#ffb340" stroke-width="1.6"/>
+ <path d="M-1.5 -8.5l5.5 3.2-5.5 3.2z" fill="#ffb340"/>
+ <path d="M2.5 4v7" stroke="#ffb340" stroke-width="2.6" stroke-linecap="round"/>
+ <path d="M-1.5 8l4 4 4-4" stroke="#ffb340" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g></g></g>
+</svg></div></div></div>
+ <div class="runner c-run"><div class="flip c-flip"><div class="cat"><svg viewBox="0 0 190 175" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <linearGradient id="catf" x1=".15" y1="0" x2=".7" y2="1">
+  <stop offset="0" stop-color="#c2dae8"/><stop offset=".45" stop-color="#86a8c0"/><stop offset="1" stop-color="#5a7c96"/></linearGradient>
+ <linearGradient id="catb" x1=".2" y1="0" x2=".6" y2="1">
+  <stop offset="0" stop-color="#faf5eb"/><stop offset="1" stop-color="#d9cfbd"/></linearGradient>
+</defs>
+<g transform="translate(78,112)"><g class="tail"><path d="M0 0C-30 4 -44 -14 -42 -32" fill="none" stroke="#0a1119" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M0 0C-30 4 -44 -14 -42 -32" fill="none" stroke="#6e90aa" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+<g transform="translate(102,94)"><g class="armB"><path d="M0 0C-10 12 -20 18 -30 16" fill="none" stroke="#0a1119" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/><path d="M0 0C-10 12 -20 18 -30 16" fill="none" stroke="#54758e" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M-30 16a8 8 0 1 0-1 0z" fill="#f8f2e7" stroke="#0a1119" stroke-width="3"/></g></g>
+<g transform="translate(94,122)"><g class="legB"><path d="M0 0C-10 9 -16 17 -18 25" fill="none" stroke="#0a1119" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"/><path d="M-36 24h22c9 0 12 4 12 8s-5 8 -13 8h-22c-7 0 -10 -4 -10 -8s4 -8 11 -8z" fill="#0a1119" stroke="#0a1119" stroke-width="8" stroke-linejoin="round"/><path d="M0 0C-10 9 -16 17 -18 25" fill="none" stroke="#54758e" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/><path d="M-36 24h22c9 0 12 4 12 8s-5 8 -13 8h-22c-7 0 -10 -4 -10 -8s4 -8 11 -8z" fill="#7fa2bb"/><path d="M-36 24h22c9 0 12 4 12 8s-5 8 -13 8h-22c-7 0 -10 -4 -10 -8s4 -8 11 -8z" fill="none" stroke="#0a1119" stroke-width="1.4" opacity=".35"/></g></g>
+<g>
+ <path d="M116 76C94 74 72 84 70 102c-2 16 10 26 26 26 16 0 26-10 26-26 0-12-2-26-6-26z" fill="#0a1119" stroke="#0a1119" stroke-width="9" stroke-linejoin="round"/>
+ <path d="M116 76C94 74 72 84 70 102c-2 16 10 26 26 26 16 0 26-10 26-26 0-12-2-26-6-26z" fill="url(#catf)"/>
+ <path d="M104 88c-18 4-28 14-28 26 0 9 7 14 17 16-6-11-2-27 11-42z" fill="#cfe3ee" opacity=".5"/>
+</g>
+<g class="head">
+ <path d="M92 38 92 8 114 28z" fill="#0a1119" stroke="#0a1119" stroke-width="9" stroke-linejoin="round"/>
+ <ellipse cx="118" cy="62" rx="30" ry="28" fill="#0a1119" stroke="#0a1119" stroke-width="9"/>
+ <ellipse cx="120" cy="86" rx="21" ry="14" fill="#0a1119" stroke="#0a1119" stroke-width="9"/>
+ <ellipse cx="144" cy="80" rx="15" ry="12" fill="#0a1119" stroke="#0a1119" stroke-width="9"/>
+ <path d="M116 38 128 6 154 30z" fill="#0a1119" stroke="#0a1119" stroke-width="9" stroke-linejoin="round"/>
+ <path d="M92 38 92 8 114 28z" fill="#5a7c96"/>
+ <ellipse cx="118" cy="62" rx="30" ry="28" fill="url(#catf)"/>
+ <ellipse cx="120" cy="86" rx="21" ry="14" fill="url(#catb)"/>
+ <ellipse cx="144" cy="80" rx="15" ry="12" fill="url(#catb)"/>
+ <path d="M116 38 128 6 154 30z" fill="#9ab8cd"/>
+ <path d="M120 34 128 12 148 30z" fill="#ffb0c4"/>
+ <g fill="none" stroke="#0a1119" stroke-linecap="round" stroke-linejoin="round">
+  <ellipse cx="130" cy="54" rx="10.5" ry="12.5" fill="#fff" stroke-width="3"/>
+  <ellipse cx="106" cy="52" rx="9" ry="11" fill="#fff" stroke-width="3"/>
+  <circle cx="133" cy="56" r="4.8" fill="#0a1119" stroke="none"/>
+  <circle cx="108" cy="54" r="4.2" fill="#0a1119" stroke="none"/>
+  <circle cx="135" cy="53" r="1.9" fill="#fff" stroke="none"/>
+  <circle cx="110" cy="51" r="1.7" fill="#fff" stroke="none"/>
+  <path d="M120 42c6-5 12-6 18-2" stroke-width="4.4"/>
+  <path d="M97 45c4-4 10-4 14-1" stroke-width="4"/>
+  <path d="M147 74c5-1 9 2 8 5-1 3-6 4-9 2z" fill="#e98ba0" stroke-width="2.6"/>
+  <path d="M147 83c-2 5-8 7-13 5" stroke-width="2.6"/>
+  <path d="M147 83c2 5 8 6 12 3" stroke-width="2.6"/>
+  <path d="M153 70c8-3 14-3 18 0M154 76c8 0 14 2 17 6M151 82c7 2 11 5 12 9" stroke-width="1.7"/>
+  <path d="M134 92c-8-1-14 1-17 5M135 97c-7 1-12 4-14 8" stroke-width="1.7"/>
+ </g>
+</g>
+<g transform="translate(112,120)"><g class="legA"><path d="M0 0C10 9 16 17 18 25" fill="none" stroke="#0a1119" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 24h22c9 0 12 4 12 8s-5 8 -13 8H1c-7 0 -10 -4 -10 -8s4 -8 11 -8z" fill="#0a1119" stroke="#0a1119" stroke-width="8" stroke-linejoin="round"/><path d="M0 0C10 9 16 17 18 25" fill="none" stroke="#86a8c0" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 24h22c9 0 12 4 12 8s-5 8 -13 8H1c-7 0 -10 -4 -10 -8s4 -8 11 -8z" fill="#a9c4d6"/><path d="M2 24h22c9 0 12 4 12 8s-5 8 -13 8H1c-7 0 -10 -4 -10 -8s4 -8 11 -8z" fill="none" stroke="#0a1119" stroke-width="1.4" opacity=".35"/></g></g>
+<g transform="translate(112,100)"><g class="armA"><path d="M0 0C13 11 26 16 36 13" fill="none" stroke="#0a1119" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/><path d="M0 0C13 11 26 16 36 13" fill="none" stroke="#a9c4d6" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M36 13a8.5 8.5 0 1 0-1 0z" fill="#f8f2e7" stroke="#0a1119" stroke-width="3"/></g></g>
+</svg></div></div></div>
+</div>
 <div class="wrap">
   <header>
     <div class="mark">
@@ -231,65 +312,7 @@ footer a{color:#7f90aa}
   </header>
   <p class="insttip" id="insttip" hidden></p>
 
-    <div class="chase" aria-hidden="true">
-    <svg viewBox="0 0 340 120" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="pipG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6ff0df"/><stop offset="1" stop-color="#2aa79a"/></linearGradient>
-        <linearGradient id="grumpG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8b9cc2"/><stop offset="1" stop-color="#3f4d68"/></linearGradient>
-      </defs>
-      <line class="ground" x1="8" y1="103" x2="332" y2="103"/>
-
-      <g transform="translate(24,0)">
-        <g class="g-grump">
-          <g class="g-gun">
-            <rect x="40" y="58" width="26" height="9" rx="4.5" fill="#2f3a4e"/>
-            <circle cx="66" cy="62.5" r="7" fill="#2f3a4e"/>
-            <rect x="36" y="70" width="12" height="16" rx="5" fill="#2f3a4e"/>
-            <g class="g-flash"><path d="M74 62.5l10-5.5-3.4 7.6 8.6 1.2-10 5.5 2.2-6.6z" fill="#ffd166"/></g>
-            <g class="g-stars"><path d="M78 57l2.4 4.6 5 .8-3.6 3.6.9 5-4.7-2.5-4.7 2.5.9-5-3.6-3.6 5-.8z" fill="#ffb340"/></g>
-          </g>
-          <rect x="8" y="50" width="44" height="42" rx="13" fill="url(#grumpG)"/>
-          <rect x="12" y="28" width="36" height="26" rx="9" fill="#a8b7d6"/>
-          <path d="M15 40l13-4M48 40l-13-4" stroke="#2b3547" stroke-width="4" stroke-linecap="round" fill="none"/>
-          <circle cx="24" cy="46" r="2.8" fill="#222b3a"/><circle cx="38" cy="46" r="2.8" fill="#222b3a"/>
-          <rect x="10" y="24" width="40" height="8" rx="4" fill="#ff9a3c"/>
-          <rect x="26" y="17" width="10" height="8" rx="3" fill="#ff9a3c" opacity=".85"/>
-          <path d="M28 63h7" stroke="#2b3547" stroke-width="2.4" stroke-linecap="round"/>
-          <rect x="14" y="90" width="11" height="13" rx="4" fill="#33405a"/>
-          <rect x="35" y="90" width="11" height="13" rx="4" fill="#33405a"/>
-        </g>
-      </g>
-
-      <g transform="translate(250,0)">
-        <g class="g-sign">
-          <rect x="0" y="42" width="30" height="36" rx="8" fill="#16233a" stroke="#ffb340" stroke-width="2.4"/>
-          <path d="M15 50v14" stroke="#ffb340" stroke-width="3.6" stroke-linecap="round"/>
-          <path d="M9.5 59.5l5.5 6.5 5.5-6.5" stroke="#ffb340" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-          <rect x="12.5" y="78" width="5" height="17" rx="2.5" fill="#ffb340" opacity=".75"/>
-          <rect x="4" y="93" width="22" height="5" rx="2.5" fill="#ffb340" opacity=".5"/>
-        </g>
-      </g>
-
-      <g transform="translate(200,0)">
-        <g class="g-pip">
-          <path d="M-1 74c-10 3-15-4-11-10" stroke="#2aa79a" stroke-width="3" fill="none" stroke-linecap="round"/>
-          <ellipse cx="14" cy="76" rx="15" ry="17" fill="url(#pipG)"/>
-          <circle cx="2" cy="51" r="7.5" fill="#2aa79a"/><circle cx="26" cy="51" r="7.5" fill="#2aa79a"/>
-          <circle cx="2" cy="51" r="3.6" fill="#a6fbf0"/><circle cx="26" cy="51" r="3.6" fill="#a6fbf0"/>
-          <circle cx="15" cy="66" r="11" fill="#eafaf8"/>
-          <circle cx="17.5" cy="66" r="5.2" fill="#16233a"/><circle cx="19.2" cy="64.2" r="1.7" fill="#fff"/>
-          <path d="M9 77c3.5 2.4 9.5 2.4 13 0" stroke="#ff9a3c" stroke-width="3.6" stroke-linecap="round" fill="none"/>
-          <rect x="3" y="90" width="8.5" height="13" rx="3.8" fill="#1f7f76"/>
-          <rect x="17" y="90" width="8.5" height="13" rx="3.8" fill="#1f7f76"/>
-        </g>
-      </g>
-
-      <g class="g-dust"><circle cx="196" cy="97" r="10" fill="#ffffff" opacity=".2"/></g>
-      <g class="g-pop"><text x="118" y="30" font-family="system-ui,sans-serif" font-size="16" font-weight="800" fill="#ffd166" letter-spacing=".08em">POP!</text></g>
-    </svg>
-  </div>
-
-  <main>
+<main>
     <section class="hero">
       <h1>Download video from <em>social media</em>.</h1>
       <p class="sub">Paste a link, pick a quality, get the file. No ads, no account, and nothing kept once it is yours.</p>

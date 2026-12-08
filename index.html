@@ -599,6 +599,9 @@ document.addEventListener('visibilitychange', () => {
     reg.b=lim;
     if(reg.b-reg.t<70) reg.b=Math.min(H-10, reg.t+70);
     if(reg.b-reg.t<70) reg.t=Math.max(10, reg.b-70);
+    var cp=document.querySelector('.hero-copy');
+    if(cp){ var cb=cp.getBoundingClientRect().bottom;
+      if(cb>reg.t && cb<reg.b-64) reg.t=cb+10; }
     if(!S.x){ S.x=(reg.l+reg.r)/2; S.y=(reg.t+reg.b)/2; S.dir=rnd(-Math.PI,Math.PI); pick(true); }
     S.x=clamp(S.x,reg.l+R,reg.r-R); S.y=clamp(S.y,reg.t+R,reg.b-R);
     return true;

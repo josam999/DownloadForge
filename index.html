@@ -39,7 +39,7 @@ body{
 .toon .pac{width:42px; height:42px; margin:-21px 0 0 -21px; border-radius:50%;
   background:radial-gradient(circle at 34% 28%,#ffe98a,#ffd23f 55%,#f0b400);
   box-shadow:0 2px 12px rgba(255,210,63,.35);
-  clip-path:polygon(50% 50%,100% 12%,100% 88%);
+  clip-path:path(evenodd,'M0 0 H42 V42 H0 Z M21 21 L42 2 L42 40 Z');
   animation:chomp .16s ease-in-out infinite alternate}
 .toon .gsp{display:block; width:34px; height:38px; margin:-19px 0 0 -17px;
   filter:drop-shadow(0 2px 6px rgba(0,0,0,.45))}
@@ -47,8 +47,8 @@ body{
 .toon .g2{animation-delay:-12.0s} .toon .g2 .flip{animation-delay:-12.0s}
 .toon .g3{animation-delay:-11.3s} .toon .g3 .flip{animation-delay:-11.3s}
 @keyframes chomp{
-  from{clip-path:polygon(50% 50%,100% 21%,100% 79%)}
-  to{clip-path:polygon(50% 50%,100% 47%,100% 53%)}
+  from{clip-path:path(evenodd,'M0 0 H42 V42 H0 Z M21 21 L42 2 L42 40 Z')}
+  to{clip-path:path(evenodd,'M0 0 H42 V42 H0 Z M21 21 L42 19 L42 23 Z')}
 }
 @keyframes toonPath{
   0.00%{transform:translate(calc(1.000*var(--bx) + 0.2px),calc(1.000*var(--by) + 0.500*var(--bh) + 3.6px))}

@@ -31,7 +31,7 @@ body{
   padding:0 18px calc(26px + env(safe-area-inset-bottom));
 }
 /* ---- pac and the ghosts: free wander, bite anchored to the button ---- */
-.toon{position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden; display:none}
+.toon{position:fixed; inset:0; z-index:1; pointer-events:none; overflow:hidden; display:none}
 .toon.on{display:block}
 .toon .runner{position:absolute; left:0; top:0; width:0; height:0; will-change:transform}
 .toon .flip{will-change:transform}
@@ -40,13 +40,16 @@ body{
 .toon .gsp{display:block; width:34px; height:38px; margin:-19px 0 0 -17px;
   filter:drop-shadow(0 2px 6px rgba(0,0,0,.45))}
 .toon .pup{will-change:transform}
-button.primary{position:relative}
+button.primary{position:relative; z-index:3}
 button.primary .bite{position:absolute; left:50%; top:calc(100% + 1px); width:34px; height:34px;
   border-radius:50%; background:#070c15; pointer-events:none;
   clip-path:inset(0 0 50% 0);
   transform:translate(-50%,-50%) scale(0)}
+.hero-copy{position:relative; z-index:2}
+.card{position:relative; z-index:2}
+.field{position:relative; z-index:3}
 @media (prefers-reduced-motion: reduce){.toon{display:none!important}}
-.wrap{position:relative; z-index:1; max-width:720px; margin:0 auto;
+.wrap{position:relative; max-width:720px; margin:0 auto;
   display:flex; flex-direction:column; min-height:calc(100dvh - 96px)}
 /* ---- header ---- */
 header{display:flex; align-items:center; gap:12px; padding:26px 2px 10px}
@@ -577,7 +580,7 @@ document.addEventListener('visibilitychange', () => {
 
   var R=17, W=0, H=0, reg={l:0,r:0,t:0,b:0};
   var S={x:0,y:0,dir:0,spd:0,want:96,mode:'go',until:0,tx:0,ty:0,legT:0,legMax:2,
-         biteT0:0,biteX:-999,legs:0,nextBite:3,seed:Math.random()*10,tilt:0,mouth:7,gt:0};
+         biteT0:0,biteX:-999,legs:0,nextBite:3,seed:Math.random()*10,tilt:0,mouth:7,s:0};
   var hist=[], HMAX=1400;
 
   function rnd(a,b){return a+Math.random()*(b-a);}
@@ -608,10 +611,7 @@ document.addEventListener('visibilitychange', () => {
   }
 
   function pick(first){
-    var r=Math.random(), y;
-    if(r<0.58) y=rnd(reg.t, Math.min(reg.t+56, reg.b));
-    else if(r<0.80) y=rnd(Math.max(reg.t, reg.b-46), reg.b);
-    else y=rnd(reg.t, reg.b);
+    var y=rnd(reg.t, reg.b);
     var x=rnd(reg.l+6, reg.r-6);
     var dx=x-S.x, dy=y-S.y;
     if(Math.sqrt(dx*dx+dy*dy)<90) x=clamp(S.x+(dx>=0?1:-1)*rnd(90,180), reg.l+6, reg.r-6);
@@ -631,7 +631,7 @@ document.addEventListener('visibilitychange', () => {
   }
 
   function step(dt, now){
-    S.gt+=dt*1000*clamp((S.spd-8)/50,0,1);
+    S.s+=S.spd*dt;
     if(S.mode==='bite'){
       S.spd=Math.max(0,S.spd-1100*dt);
       S.x+=Math.cos(S.dir)*S.spd*dt; S.y+=Math.sin(S.dir)*S.spd*dt;
@@ -667,21 +667,21 @@ document.addEventListener('visibilitychange', () => {
     if(wall){ S.tx=clamp(S.tx,reg.l+R+10,reg.r-R-10); S.ty=clamp(S.ty,reg.t+R+10,reg.b-R-10); }
   }
 
-  function sampleAt(tt){
+  function sampleAt(sv){
     var n=hist.length; if(!n) return null;
-    if(tt<=hist[0].t) return hist[0];
-    if(tt>=hist[n-1].t) return hist[n-1];
+    if(sv<=hist[0].s) return hist[0];
+    if(sv>=hist[n-1].s) return hist[n-1];
     var lo=0, hi=n-1, m;
-    while(lo<hi-1){ m=(lo+hi)>>1; if(hist[m].t<=tt) lo=m; else hi=m; }
-    var a=hist[lo], b=hist[hi], f=(tt-a.t)/((b.t-a.t)||1);
+    while(lo<hi-1){ m=(lo+hi)>>1; if(hist[m].s<=sv) lo=m; else hi=m; }
+    var a=hist[lo], b=hist[hi], f=(sv-a.s)/((b.s-a.s)||1);
     return {x:a.x+(b.x-a.x)*f, y:a.y+(b.y-a.y)*f, dir:a.dir};
   }
 
   function draw(now){
-    hist.push({t:now,x:S.x,y:S.y,dir:S.dir});
+    hist.push({s:S.s,x:S.x,y:S.y,dir:S.dir});
     if(hist.length>HMAX) hist.splice(0,hist.length-HMAX);
-    var cut=S.gt-2600;
-    while(hist.length>3 && hist[0].t<cut) hist.shift();
+    var cut=S.s-460;
+    while(hist.length>3 && hist[0].s<cut) hist.shift();
 
     pacRun.style.transform='translate3d('+S.x.toFixed(1)+'px,'+S.y.toFixed(1)+'px,0)';
     pacFlip.style.transform='scaleX('+(Math.cos(S.dir)<0?-1:1)+')';
@@ -716,14 +716,9 @@ document.addEventListener('visibilitychange', () => {
     bite.style.left=clamp(S.biteX-bb.left,24,bb.width-24).toFixed(1)+'px';
     bite.style.transform='translate(-50%,-50%) scale('+sc.toFixed(3)+')';
 
-    var prev=null;
     for(var i=0;i<G.length;i++){
-      var g=G[i], tt=S.gt-g.lag*1000, q=sampleAt(tt), guard=0;
-      while(q&&prev&&guard<44&&Math.sqrt((q.x-prev.x)*(q.x-prev.x)+(q.y-prev.y)*(q.y-prev.y))<27){
-        tt-=90; q=sampleAt(tt); guard++;
-      }
+      var g=G[i], q=sampleAt(S.s-(i+1)*74);
       if(!q) continue;
-      prev=q;
       var bob=Math.sin(now*0.0031+i*2.1)*1.4;
       g.run.style.transform='translate3d('+q.x.toFixed(1)+'px,'+(q.y+bob).toFixed(1)+'px,0)';
       g.flip.style.transform='scaleX('+(Math.cos(q.dir)<0?-1:1)+')';
@@ -745,9 +740,7 @@ document.addEventListener('visibilitychange', () => {
 
   function seedHist(){
     hist=[];
-    var t0=performance.now();
-    S.gt=t0;
-    for(var i=0;i<240;i++) hist.push({t:t0-3400+i*14.2,x:S.x,y:S.y,dir:S.dir});
+    for(var i=0;i<60;i++) hist.push({s:-600+i*10,x:S.x,y:S.y,dir:S.dir});
   }
 
   document.addEventListener('visibilitychange',function(){

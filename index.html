@@ -196,6 +196,17 @@ footer a{color:#7f90aa}
   border-top-color:var(--accent); display:inline-block; vertical-align:-2px; margin-right:7px;
   animation:sp .8s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
+
+/* ---- text plates: the cartoon runs behind these, the words always win ---- */
+.hero-copy{position:relative; padding:16px 16px 14px; margin:0 -2px 6px; border-radius:20px;
+  background:linear-gradient(180deg,rgba(9,14,25,.90),rgba(9,14,25,.82));
+  border:1px solid var(--line); box-shadow:0 16px 40px rgba(0,0,0,.34)}
+header{position:relative; z-index:2; padding:14px 12px 12px; margin:12px -2px 0; border-radius:16px;
+  background:linear-gradient(180deg,rgba(9,14,25,.90),rgba(9,14,25,.66));
+  border:1px solid rgba(255,255,255,.06)}
+footer{position:relative; z-index:2; padding:12px 14px; margin:14px -2px 0; border-radius:16px;
+  background:rgba(9,14,25,.9); border:1px solid var(--line)}
+.plats-lbl{background:rgba(9,14,25,.92); padding:5px 8px; border-radius:8px}
 </style>
 </head>
 <body>
@@ -314,9 +325,11 @@ footer a{color:#7f90aa}
 
 <main>
     <section class="hero">
-      <h1>Download video from <em>social media</em>.</h1>
-      <p class="sub">Paste a link, pick a quality, get the file. No ads, no account, and nothing kept once it is yours.</p>
-      <p class="sub sub2">Every quality the source offers, or audio only, with the real size of each file before you start. Pulled straight from the source, so it moves fast.</p>
+      <div class="hero-copy">
+        <h1>Download video from <em>social media</em>.</h1>
+        <p class="sub">Paste a link, pick a quality, get the file. No ads, no account, and nothing kept once it is yours.</p>
+        <p class="sub sub2">Every quality the source offers, or audio only, with the real size of each file before you start. Pulled straight from the source, so it moves fast.</p>
+      </div>
       <form id="f" autocomplete="off">
         <label class="field">
           <svg viewBox="0 0 24 24" fill="none"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>

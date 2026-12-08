@@ -36,7 +36,7 @@ body{
   will-change:transform; animation:toonPath 14s linear infinite}
 .toon .tilt{animation:pacTilt 14s linear infinite}
 .toon .flip{animation:ghostFlip 14s steps(1,end) infinite}
-.toon .pac{width:36px; height:36px; margin:-18px 0 0 -18px; border-radius:50%;
+.toon .pac{width:42px; height:42px; margin:-21px 0 0 -21px; border-radius:50%;
   background:radial-gradient(circle at 34% 28%,#ffe98a,#ffd23f 55%,#f0b400);
   box-shadow:0 2px 12px rgba(255,210,63,.35);
   clip-path:polygon(50% 50%,100% 12%,100% 88%);
@@ -47,7 +47,7 @@ body{
 .toon .g2{animation-delay:-12.0s} .toon .g2 .flip{animation-delay:-12.0s}
 .toon .g3{animation-delay:-11.3s} .toon .g3 .flip{animation-delay:-11.3s}
 @keyframes chomp{
-  from{clip-path:polygon(50% 50%,100% 8%,100% 92%)}
+  from{clip-path:polygon(50% 50%,100% 21%,100% 79%)}
   to{clip-path:polygon(50% 50%,100% 47%,100% 53%)}
 }
 @keyframes toonPath{
@@ -265,7 +265,7 @@ body{
 
 /* the bite: a scallop on the button's edge. Visual only: never touches the hit area or the label */
 button.primary{position:relative; overflow:hidden}
-button.primary .bite{position:absolute; left:50%; top:100%; width:34px; height:34px;
+button.primary .bite{position:absolute; left:50%; top:100%; width:40px; height:40px;
   border-radius:50%; background:#0a1120; pointer-events:none;
   box-shadow:inset -5px 0 8px rgba(0,0,0,.55);
   transform:translate(-50%,-50%) scale(0);

@@ -368,10 +368,15 @@ function render() {
   }
   const dur = info.duration || 0;
   const hasConv = items.some(it => it.generated);
+  const top = items[0] || {};
+  const notH264 = top.codec && !/h264|avc/i.test(String(top.codec));
   el.note.textContent = tab === 'video'
     ? ('Video and sound are joined on the server, so the file you get plays everywhere.'
        + (hasConv
           ? ' A converted file\'s size is only known once it has been made, so those options show no size until they are ready, and then it is the real one. The server makes that file after the download, so it takes a while; the bar says how long is left.'
+          : '')
+       + (notH264
+          ? ' The top file is ' + String(top.codec).toUpperCase() + ', which Android 10 and later play; if your phone will not open it, the 480p option is H264.'
           : '')
        + (hasConv && dur > 600
           ? ' A conversion of a video this long takes a long time on the free server; a size the site already has is much faster.'

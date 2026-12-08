@@ -595,7 +595,7 @@ document.addEventListener('visibilitychange', () => {
     var lim=Math.min(H-10, ft-10);
     if(cards.length){ var ct=cards[0].getBoundingClientRect().top-10; if(ct>0) lim=Math.min(lim,ct); }
     reg.l=26; reg.r=W-26;
-    reg.t=Math.max(b.bottom+4, 24);
+    reg.t=Math.max(b.bottom-10, 24);
     reg.b=lim;
     if(reg.b-reg.t<70) reg.b=Math.min(H-10, reg.t+70);
     if(reg.b-reg.t<70) reg.t=Math.max(10, reg.b-70);
@@ -620,7 +620,7 @@ document.addEventListener('visibilitychange', () => {
   function bitePoint(){
     var b=go.getBoundingClientRect();
     var x=clamp(b.left+b.width*rnd(0.22,0.78), reg.l+R, reg.r-R);
-    S.tx=x; S.ty=b.bottom+R+2; S.mode='approach'; S.legT=0; S.legMax=2.4; S.want=rnd(78,118);
+    S.tx=x; S.ty=b.bottom+R-8; S.mode='approach'; S.legT=0; S.legMax=2.4; S.want=rnd(78,118);
   }
 
   function startBite(now){
@@ -677,7 +677,7 @@ document.addEventListener('visibilitychange', () => {
   function draw(now){
     hist.push({t:now,x:S.x,y:S.y,dir:S.dir});
     if(hist.length>HMAX) hist.splice(0,hist.length-HMAX);
-    var cut=now-3400;
+    var cut=S.gt-2600;
     while(hist.length>3 && hist[0].t<cut) hist.shift();
 
     pacRun.style.transform='translate3d('+S.x.toFixed(1)+'px,'+S.y.toFixed(1)+'px,0)';

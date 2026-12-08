@@ -628,7 +628,7 @@ document.addEventListener('visibilitychange', () => {
   }
 
   function step(dt, now){
-    S.gt+=dt*clamp((S.spd-8)/50,0,1);
+    S.gt+=dt*1000*clamp((S.spd-8)/50,0,1);
     if(S.mode==='bite'){
       S.spd=Math.max(0,S.spd-1100*dt);
       S.x+=Math.cos(S.dir)*S.spd*dt; S.y+=Math.sin(S.dir)*S.spd*dt;

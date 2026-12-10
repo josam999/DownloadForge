@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://josam999.github.io/DownloadForge/sitemap.xml

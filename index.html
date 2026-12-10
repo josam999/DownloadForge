@@ -227,7 +227,7 @@ footer{margin-top:6px}
         <p class="sub">Paste a link, pick a quality, get the file. No ads, no account, and nothing kept once it is yours.</p>
         <p class="sub sub2">Every quality the source offers, or audio only, with the real size of each file before you start. Pulled straight from the source, so it moves fast.</p>
       </div>
-      <form id="f" autocomplete="off">
+      <form id="f" autocomplete="off" novalidate>
         <label class="field">
           <svg viewBox="0 0 24 24" fill="none"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           <input id="url" type="url" inputmode="url" spellcheck="false"
@@ -304,6 +304,10 @@ const TECH = /Traceback|invalid literal|ValueError|TypeError|KeyError|AttributeE
 const errLine = (m, fallback) => {
   const t = String(m || '');
   if (TECH.test(t)) return fallback;
+  // the server's own wording for a refused video says nothing a person can act on
+  if (/unavailable/i.test(t)) {
+    return 'The source would not hand this video over (it may be private, deleted, or blocked for the server right now). Try again in a minute, or pick another quality.';
+  }
   return english(t) || fallback;
 };
 
@@ -328,8 +332,16 @@ $('paste').addEventListener('click', async () => {
 
 $('f').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const url = el.url.value.trim();
+  let url = el.url.value.trim();
   if (!url) { say('Paste a link first.', true); return; }
+  // a bare host ("youtube.com/watch?v=…") used to be swallowed by the browser's
+  // own url-field check: the form never submitted and nothing was said
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) url = 'https://' + url.replace(/^\/+/, '');
+  if (!/^https?:\/\/[^\s/]+\.[^\s]+/i.test(url)) {
+    say('That does not look like a link. Paste the whole address, like https://www.youtube.com/watch?v=…', true);
+    return;
+  }
+  el.url.value = url;
   clearInterval(timer); el.job.classList.add('hidden'); el.result.classList.add('hidden');
   el.go.disabled = true; say('Reading the link…');
   clearTimeout(slow);

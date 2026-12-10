@@ -1,5 +1,5 @@
-const CACHE = 'downloadforge-v17';
-const FILES = ['./', './index.html', './manifest.webmanifest'];
+const CACHE = 'downloadforge-v18';
+const FILES = ['./', './index.html', './about.html', './manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

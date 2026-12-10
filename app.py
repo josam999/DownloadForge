@@ -190,6 +190,12 @@ def clean_url(url: str) -> str:
         raise HTTPException(status_code=400, detail="Paste a link first.")
     if len(url) > 2000:
         raise HTTPException(status_code=400, detail="That link is too long.")
+    # a paste from a chat app can carry a line break or a stray space; the host
+    # check would only see the first line, and yt-dlp then fails with something
+    # the reader cannot act on
+    if re.search(r"[\s\x00-\x1f\x7f]", url):
+        raise HTTPException(status_code=400,
+                            detail="That link has a space or a line break in it. Paste it as one line.")
     if not re.match(r"^https?://", url, re.I):
         url = "https://" + url.lstrip("/")
     parsed = urlparse(url)

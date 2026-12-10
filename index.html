@@ -306,8 +306,10 @@ const english = (m) => (/[^\x00-\x7F]/.test(String(m || '')) ? '' : String(m || 
 // never show a raw server exception: it means nothing to the person reading it
 const TECH = /Traceback|invalid literal|ValueError|TypeError|KeyError|AttributeError|NoneType|int\(\)|float\(\)|object has no attribute|unexpected keyword/i;
 const errLine = (m, fallback) => {
-  const t = String(m || '');
+  const t = String(m || '').trim();
   if (TECH.test(t)) return fallback;
+  // a bare machine code from the server ("private", "ratelimit") is not a sentence
+  if (/^[a-z][a-z_-]{1,23}$/i.test(t)) return fallback;
   // the server's own wording for a refused video says nothing a person can act on
   if (/unavailable/i.test(t)) {
     return 'The source would not hand this video over (it may be private, deleted, or blocked for the server right now). Try again in a minute, or pick another quality.';
@@ -368,7 +370,7 @@ $('f').addEventListener('submit', async (e) => {
     const m = String(err.message || err);
     say(/Failed to fetch|NetworkError/i.test(m)
       ? 'Could not reach the server. It sleeps when idle and can take up to a minute to wake. Try again.'
-      : m, true);
+      : errLine(m, 'That link did not work. Paste the whole address and try again.'), true);
   } finally { el.go.disabled = false; }
 });
 

@@ -151,7 +151,7 @@ def extract_any(url: str, extra: Optional[Dict[str, Any]] = None,
             last = exc
     if last:
         raise last
-    raise RuntimeError("فشل استخراج البيانات")
+    raise RuntimeError("That link could not be read. Try a different link.")
 
 
 ALLOWED_HOSTS = (
@@ -902,7 +902,7 @@ def api_info(url: str):
             vd = data.get("videoDetails") or {}
             duration = int(vd.get("lengthSeconds") or 0)
             if duration > MAX_DURATION_S:
-                raise HTTPException(status_code=413, detail="الفيديو أطول من 4 ساعات.")
+                raise HTTPException(status_code=413, detail="That video is longer than the 4-hour limit.")
             video = yt_inner.video_options(fs, duration) + yt_inner.progressive_options(fs)
             video.sort(key=lambda v: v["height"] or 0, reverse=True)
             thumbs = (vd.get("thumbnail") or {}).get("thumbnails") or []
@@ -933,7 +933,7 @@ def api_info(url: str):
         with yt_dlp.YoutubeDL(base_opts()) as ydl:
             duration = info.get("duration") or 0
             if duration and duration > MAX_DURATION_S:
-                raise HTTPException(status_code=413, detail="الفيديو أطول من 4 ساعات.")
+                raise HTTPException(status_code=413, detail="That video is longer than the 4-hour limit.")
             video = finalize_video_options(build_video_options(ydl, info))
             audio = build_audio_options(ydl, info)
     except HTTPException:
@@ -1140,7 +1140,7 @@ def _run_job_yt(job_id: str, url: str, kind: str, choice: str):
                     out_path = vfile
         else:
             if not audio:
-                raise RuntimeError("لا يوجد صوت متاح لهذا الفيديو")
+                raise RuntimeError("That video has no audio to save.")
             afile = d / ("a." + audio["ext"])
             yt_inner.fetch(audio["url"], str(afile), make_prog(0, 85))
             if choice == "native":
@@ -1155,10 +1155,10 @@ def _run_job_yt(job_id: str, url: str, kind: str, choice: str):
                 Path(afile).unlink(missing_ok=True)
 
         if not out_path or not Path(out_path).exists():
-            raise RuntimeError("لم يتم إنشاء ملف")
+            raise RuntimeError("The file came out empty. Start the download again.")
         size = Path(out_path).stat().st_size if Path(out_path).exists() else None
         if size > MAX_BYTES:
-            raise RuntimeError("الملف أكبر من 1.4 جيجا.")
+            raise RuntimeError("That file would be bigger than the 1.4 GB limit. Pick a lower quality.")
         if not media_duration(Path(out_path)):
             raise RuntimeError("The file came out incomplete. Start the download again.")
         safe = re.sub(r"[\\/:*?\"<>|\n\r\t]+", "_", title)[:80].strip() or "video"
@@ -1247,7 +1247,7 @@ def api_start(payload: Dict[str, Any]):
     if kind == "video" and not re.fullmatch(r"(v|p|g|d)?\d{1,4}", choice):
         raise HTTPException(status_code=400, detail="Unknown quality.")
     if kind == "audio" and not re.fullmatch(r"native|mp3-\d{2,3}|m4a-\d{2,3}", choice):
-        raise HTTPException(status_code=400, detail="صيغة غير معروفة")
+        raise HTTPException(status_code=400, detail="That quality is not one of the ones offered for this video.")
     # check and reserve in one lock, so parallel requests cannot overshoot the cap
     with LOCK:
         active = sum(1 for j in JOBS.values() if j.get("stage") in

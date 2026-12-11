@@ -120,6 +120,9 @@ def base_opts() -> Dict[str, Any]:
         "retries": 3,
         "socket_timeout": 30,
         "geo_bypass": True,
+        # one connection to YouTube sits around 1 MB/s; several fragment streams
+        # fill the pipe instead of waiting on each other
+        "concurrent_fragment_downloads": 4,
     }
     if FFMPEG:
         opts["ffmpeg_location"] = FFMPEG
@@ -257,10 +260,14 @@ def size_of(formats: List[Dict[str, Any]]) -> Tuple[Optional[int], bool]:
 
 
 def video_selector(height: int, prefer_h264: bool) -> str:
+    """A ready-made combined file at the exact height first, so those downloads need
+    no merge step at all; otherwise the separate picture and sound streams, unchanged."""
     if prefer_h264:
-        return (f"bv*[height<={height}][vcodec^=avc1]+ba[ext=m4a]/"
+        return (f"b[height={height}][vcodec^=avc1]/"
+                f"bv*[height<={height}][vcodec^=avc1]+ba[ext=m4a]/"
                 f"bv*[height<={height}][vcodec^=avc1]+ba")
-    return (f"bv*[height<={height}][ext=mp4]+ba[ext=m4a]/"
+    return (f"b[height={height}][ext=mp4]/"
+            f"bv*[height<={height}][ext=mp4]+ba[ext=m4a]/"
             f"bv*[height<={height}]+ba/"
             f"b[height<={height}]/b")
 

@@ -329,6 +329,16 @@ const fmtDur = (s) => {
   const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = Math.floor(s%60);
   return (h ? h + ':' + String(m).padStart(2,'0') : m) + ':' + String(x).padStart(2,'0');
 };
+// the same short codec names the chips use, so the note and the option it talks
+// about do not disagree on the same screen
+const shortCodec = (c) => {
+  const s = String(c || '').toLowerCase();
+  if (s.startsWith('vp09') || s === 'vp9') return 'VP9';
+  if (s.startsWith('av01') || s === 'av1') return 'AV1';
+  if (s.startsWith('hev') || s === 'h265' || s === 'hevc') return 'H265';
+  if (s.startsWith('avc') || s === 'h264') return 'H264';
+  return s.toUpperCase() || 'SOURCE';
+};
 const fmtWait = (s) => (s >= 90 ? Math.round(s / 60) + ' min' : Math.max(1, Math.round(s)) + 's');
 const say = (msg, bad) => { el.hint.textContent = msg || ''; el.hint.className = 'hint' + (bad ? ' bad' : ''); };
 
@@ -414,13 +424,17 @@ function render() {
   const hasConv = items.some(it => it.generated);
   const top = items[0] || {};
   const notH264 = top.codec && !/h264|avc/i.test(String(top.codec));
+  // name the H264 option this list actually has: a source shorter than 480p has
+  // no 480p option at all, and then there is no fallback to point at
+  const h264 = items.find(it => /h264|avc/i.test(String(it.codec || '')));
   el.note.textContent = tab === 'video'
     ? ('Video and sound are joined on the server, so the file you get plays everywhere.'
        + (hasConv
           ? ' A converted file\'s size is only known once it has been made, so those options show no size until they are ready, and then it is the real one. The server makes that file after the download, so it takes a while; the bar says how long is left.'
           : '')
        + (notH264
-          ? ' The top file is ' + String(top.codec).toUpperCase() + ', which Android 10 and later play; if your phone will not open it, the 480p option is H264.'
+          ? ' The top file is ' + shortCodec(top.codec) + ', which Android 10 and later play;'
+            + (h264 ? ' if your phone will not open it, the ' + String(h264.label).split(' · ')[0] + ' option is H264.' : '')
           : '')
        + (hasConv && dur > 600
           ? ' A conversion of a video this long takes a long time on the free server; a size the site already has is much faster.'

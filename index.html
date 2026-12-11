@@ -318,6 +318,7 @@ const errLine = (m, fallback) => {
 };
 
 const fmtSize = (b) => {
+  if (b === 0) return '0 B';
   if (!b) return 'size unknown';
   const u = ['B','KB','MB','GB']; let i = 0, n = b;
   while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
@@ -332,8 +333,15 @@ const fmtWait = (s) => (s >= 90 ? Math.round(s / 60) + ' min' : Math.max(1, Math
 const say = (msg, bad) => { el.hint.textContent = msg || ''; el.hint.className = 'hint' + (bad ? ' bad' : ''); };
 
 $('paste').addEventListener('click', async () => {
-  try { const t = await navigator.clipboard.readText(); if (t) { el.url.value = t.trim(); el.url.focus(); } }
-  catch { el.url.focus(); }
+  // a paste that reads nothing used to look like a dead button: say which happened
+  try {
+    const t = await navigator.clipboard.readText();
+    if (!t || !t.trim()) { say('The clipboard is empty. Copy the link first, then tap Paste.', true); el.url.focus(); return; }
+    el.url.value = t.trim(); el.url.focus(); say('');
+  } catch {
+    say('The browser would not let the page read the clipboard. Paste the link into the box yourself.', true);
+    el.url.focus();
+  }
 });
 
 $('f').addEventListener('submit', async (e) => {

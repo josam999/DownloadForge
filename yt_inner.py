@@ -87,6 +87,25 @@ def _num(v) -> Optional[int]:
         return None
 
 
+def _ext_for(mime: str, audio: bool = False) -> str:
+    """The extension the stream really has.
+
+    YouTube labels an m4a audio track "audio/mp4", so an audio stream with that
+    mime is .m4a, not .mp4: saving it as .mp4 is what made audio arrive with a
+    video's name and confused the apps that open it.
+    """
+    m = (mime or "").lower()
+    if audio:
+        if "mp4" in m:
+            return "m4a"
+        if "webm" in m:
+            return "webm"
+        if "ogg" in m:
+            return "ogg"
+        return "bin"
+    return "mp4" if "mp4" in m else ("webm" if "webm" in m else "bin")
+
+
 def formats(data: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
     sd = data.get("streamingData") or {}
     out = {"video": [], "audio": [], "progressive": []}
@@ -97,7 +116,7 @@ def formats(data: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
             "size": _num(f.get("contentLength")),
             "height": f.get("height"), "fps": f.get("fps"),
             "bitrate": f.get("bitrate"), "codec": mime.split('"')[1] if '"' in mime else "",
-            "ext": "mp4" if "mp4" in mime else ("webm" if "webm" in mime else "bin"),
+            "ext": _ext_for(mime, mime.startswith("audio/")),
         }
         if mime.startswith("video/"):
             out["video"].append(rec)

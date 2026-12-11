@@ -302,6 +302,7 @@ const el = { url:$('url'), go:$('go'), hint:$('hint'), result:$('result'), list:
   dltip:$('dltip'), dlalt:$('dlalt'), retry:$('retry') };
 
 let info = null, tab = 'video', timer = null, current = null, lastPick = null, slow = null;
+let dlMark = null, dlSpeed = 0;
 const english = (m) => (/[^\x00-\x7F]/.test(String(m || '')) ? '' : String(m || ''));
 // never show a raw server exception: it means nothing to the person reading it
 const TECH = /Traceback|invalid literal|ValueError|TypeError|KeyError|AttributeError|NoneType|int\(\)|float\(\)|object has no attribute|unexpected keyword/i;
@@ -450,6 +451,7 @@ async function start(item) {
   el.dltip.classList.add('hidden');
   el.retry.classList.add('hidden');
   el.stage.textContent = 'Starting…'; el.pct.textContent = '0%'; el.fill.style.width = '0%';
+  dlMark = null; dlSpeed = 0;
   el.jmeta.textContent = item.label + ' · ' + fmtSize(item.size);
   try {
     const r = await fetch(API + '/api/start', {
@@ -497,7 +499,18 @@ async function poll() {
       processing:'Joining video and sound…', converting:'Making the file…' };
     el.stage.innerHTML = (j.stage === 'done' ? 'Ready' : (stages[j.stage] || j.stage || 'Working…'));
     if (j.stage === 'downloading' && j.total) {
-      el.jmeta.textContent = fmtSize(j.downloaded || 0) + ' of ' + fmtSize(j.total);
+      // a slow download has to say how fast it is going and how long is left,
+      // measured from the polls themselves: the server sends no ETA for this stage
+      const now = Date.now(), got = j.downloaded || 0;
+      if (dlMark && got > dlMark.bytes && now > dlMark.t) {
+        const inst = (got - dlMark.bytes) / ((now - dlMark.t) / 1000);
+        dlSpeed = dlSpeed ? dlSpeed * 0.6 + inst * 0.4 : inst;
+      }
+      if (!dlMark || now - dlMark.t > 3000) dlMark = { t: now, bytes: got };
+      const left = dlSpeed > 0 ? (j.total - got) / dlSpeed : 0;
+      el.jmeta.textContent = fmtSize(got) + ' of ' + fmtSize(j.total)
+        + (dlSpeed ? ' · ' + fmtSize(dlSpeed) + '/s' : '')
+        + (left > 2 ? ' · about ' + fmtWait(left) + ' left' : '');
     }
     // a bar that sits still has to say why: how long it has been going, and how
     // much is left once the server can measure it

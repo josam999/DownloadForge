@@ -6,7 +6,10 @@ stream URLs, so nothing has to be guessed or deciphered.
 """
 import json
 import os
+import queue
 import re
+import threading
+import time
 import urllib.parse
 import urllib.request
 from typing import Any, Dict, List, Optional
@@ -200,12 +203,135 @@ def _open_stream(target: str, start, end, ua: str):
     return urllib.request.urlopen(urllib.request.Request(target, headers=headers), timeout=60)
 
 
+RANGE = 4194304          # one range request
+WORKERS = 4              # ranges in flight at once
+PIECE = 262144           # read size inside a range
+
+
+def _total_of(url: str, ua: str) -> int:
+    """The file's size from a one-byte range request, or 0 if the server will not say."""
+    try:
+        with _open_stream(url, 0, 0, ua) as r:
+            cr = r.headers.get("Content-Range") or ""
+            if "/" in cr:
+                return int(cr.rsplit("/", 1)[1])
+            cl = r.headers.get("Content-Length")
+            return int(cl) if cl else 0
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def _pull_range(target: str, dest: str, start: int, end: int, ua: str,
+                on_bytes, piece: int = PIECE, tries: int = 3) -> None:
+    """Fill bytes start..end of dest, resuming the same range if a connection drops."""
+    pos = start
+    for attempt in range(tries):
+        try:
+            with _open_stream(target, pos, end, ua) as r:
+                with open(dest, "r+b") as fh:
+                    fh.seek(pos)
+                    while pos <= end:
+                        body = r.read(min(piece, end - pos + 1))
+                        if not body:
+                            break
+                        fh.write(body)
+                        pos += len(body)
+                        on_bytes(len(body))
+            if pos > end:
+                return
+        except Exception:  # noqa: BLE001
+            if attempt == tries - 1:
+                raise
+            time.sleep(0.5 * (attempt + 1))
+    raise IOError("range did not finish")
+
+
+def _fetch_parallel(target: str, dest: str, total: int, on_progress, ua: str,
+                    chunk: int, workers: int) -> int:
+    """Several ranges in flight at once, each written at its own offset."""
+    with open(dest, "wb") as fh:
+        fh.truncate(total)
+    done = {"n": 0}
+    guard = threading.Lock()
+    stop = threading.Event()
+    failures: List[BaseException] = []
+
+    def add(n: int) -> None:
+        with guard:
+            done["n"] += n
+            if on_progress:
+                on_progress(min(99.0, done["n"] * 100.0 / total), done["n"], total)
+
+    ranges: "queue.Queue" = queue.Queue()
+    for start in range(0, total, chunk):
+        ranges.put((start, min(start + chunk - 1, total - 1)))
+
+    def worker() -> None:
+        while not stop.is_set():
+            try:
+                start, end = ranges.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                _pull_range(target, dest, start, end, ua, add)
+            except BaseException as exc:  # noqa: BLE001
+                failures.append(exc)
+                stop.set()
+                return
+
+    threads = [threading.Thread(target=worker, daemon=True) for _ in range(max(1, workers))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    if failures:
+        raise failures[0]
+    if done["n"] != total:
+        raise IOError("the file came out short")
+    return total
+
+
+def _fetch_sequential(target: str, dest: str, on_progress, ua: str, chunk: int) -> int:
+    """One range after another, resuming from whatever dest already holds."""
+    got = os.path.getsize(dest) if os.path.exists(dest) else 0
+    total = 0
+    with open(dest, "ab") as fh:
+        while True:
+            with _open_stream(target, got, got + chunk - 1, ua) as r:
+                cr = r.headers.get("Content-Range") or ""
+                if "/" in cr:
+                    try:
+                        total = int(cr.rsplit("/", 1)[1])
+                    except ValueError:
+                        total = 0
+                elif got == 0:
+                    cl = r.headers.get("Content-Length")
+                    total = int(cl) if cl else 0
+                while True:
+                    body = r.read(PIECE)
+                    if not body:
+                        break
+                    fh.write(body)
+                    got += len(body)
+                    if on_progress and total:
+                        on_progress(min(99.0, got * 100.0 / total), got, total)
+                    if total and got >= total:
+                        break
+            if total and got >= total:
+                break
+            if not cr:
+                break
+    return got
+
+
 def fetch(url: str, dest: str, on_progress=None, ua: str = UA,
-          chunk: int = 4194304) -> int:
-    """Download a stream URL to dest in byte ranges, reporting progress 0-100.
+          chunk: int = RANGE, workers: int = WORKERS) -> int:
+    """Download a stream URL to dest, reporting progress 0-100.
 
     googlevideo throttles a single long request to a crawl but serves ranged
-    requests at full speed, so pull the file in chunks. Direct first; if that
+    requests at full speed, so the file is pulled in ranges. Several ranges run
+    at once, because on a small host the cost is mostly per range: a handshake
+    and a slow first byte, not the bytes themselves. Direct first; if that
     fails, fall back to the resolver proxy.
     """
     targets = [url]
@@ -215,31 +341,13 @@ def fetch(url: str, dest: str, on_progress=None, ua: str = UA,
     last = None
     for idx, target in enumerate(targets):
         try:
-            got = 0
-            total = 0
-            with open(dest, "wb") as fh:
-                while True:
-                    with _open_stream(target, got, got + chunk - 1, ua) as r:
-                        cr = r.headers.get("Content-Range") or ""
-                        if "/" in cr:
-                            try:
-                                total = int(cr.rsplit("/", 1)[1])
-                            except ValueError:
-                                total = 0
-                        elif got == 0:
-                            cl = r.headers.get("Content-Length")
-                            total = int(cl) if cl else 0
-                        body = r.read()
-                    if not body:
-                        break
-                    fh.write(body)
-                    got += len(body)
-                    if on_progress and total:
-                        on_progress(min(99.0, got * 100.0 / total), got, total)
-                    if total and got >= total:
-                        break
-                    if not cr:
-                        break
+            total = _total_of(target, ua)
+            if total > chunk and workers > 1:
+                try:
+                    return _fetch_parallel(target, dest, total, on_progress, ua, chunk, workers)
+                except Exception as exc:  # noqa: BLE001
+                    last = exc
+            got = _fetch_sequential(target, dest, on_progress, ua, chunk)
             if got:
                 return got
             raise IOError("empty stream")
@@ -247,4 +355,4 @@ def fetch(url: str, dest: str, on_progress=None, ua: str = UA,
             last = exc
             if idx == len(targets) - 1:
                 raise
-    raise last
+    raise last if last else IOError("download failed")

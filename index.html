@@ -433,8 +433,8 @@ function render() {
           ? ' A converted file\'s size is only known once it has been made, so those options show no size until they are ready, and then it is the real one. The server makes that file after the download, so it takes a while; the bar says how long is left.'
           : '')
        + (notH264
-          ? ' The top file is ' + shortCodec(top.codec) + ', which Android 10 and later play;'
-            + (h264 ? ' if your phone will not open it, the ' + String(h264.label).split(' · ')[0] + ' option is H264.' : '')
+          ? ' The top file is ' + shortCodec(top.codec) + ', which Android 10 and later play.'
+            + (h264 ? ' If your phone will not open it, the ' + String(h264.label).split(' · ')[0] + ' option is H264.' : '')
           : '')
        + (hasConv && dur > 600
           ? ' A conversion of a video this long takes a long time on the free server; a size the site already has is much faster.'

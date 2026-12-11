@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, JSONResponse
 import yt_dlp
 import yt_inner
 
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.1.0"
 WORK = Path(os.environ.get("MEDIAFORGE_WORK", "/tmp/mediaforge"))
 WORK.mkdir(parents=True, exist_ok=True)
 

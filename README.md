@@ -17,7 +17,7 @@ The chain has three parts, each doing the one job the others cannot:
 
 1. **The page** (`index.html`, `manifest.webmanifest`, `sw.js`) is plain HTML, CSS and JavaScript, served by GitHub Pages. It draws the result and holds no secrets.
 2. **The resolver** is a Cloudflare Worker (`downloadforge-resolver`). YouTube refuses the player API to datacenter addresses, and it refuses cross-origin calls from a browser, so the Worker is the one place that can ask YouTube for the format list. It answers with exact sizes and direct stream URLs, it can relay bytes, and it is also the only caller allowed to talk to the engine.
-3. **The engine** (`app.py`, `yt_inner.py`) is a FastAPI service on Render with ffmpeg. It pulls the chosen video and audio streams, muxes them, converts MP3 when asked, and serves the finished file. Finished files are deleted after an hour.
+3. **The engine** (`app.py`, `yt_inner.py`) is a FastAPI service on Render with ffmpeg. It pulls the chosen video and audio streams, muxes them, converts MP3 when asked, and serves the finished file. Finished files are deleted after an hour. Every engine answers `/health` with the commit it was built from (`code`), so a host running older code says so in one request instead of looking identical to the others: the version string is written by hand and cannot tell a rebuilt engine from a stale one.
 
 Streams are fetched in byte ranges. A single long request to the video CDN crawls at a couple of hundred kilobytes a second; ranged requests come back at tens of megabytes a second, which is the difference between a four minute download and a four second one.
 

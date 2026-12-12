@@ -28,6 +28,32 @@ import yt_dlp
 import yt_inner
 
 APP_VERSION = "2.1.1"
+
+
+def code_id(*extra_paths: Path) -> str:
+    """Which code this process is running.
+
+    The version string above changes by hand, so it cannot tell a rebuilt engine from a
+    stale one: on 12 Dec two standby engines looked identical to the primary and the only
+    way to judge them was a route-by-route probe. Render sets RENDER_GIT_COMMIT on every
+    deploy; the standby images write GIT_SHA at build time from the commit they fetched.
+    Either way /health and / answer with the commit, so drift is one request to see.
+    """
+    for name in ("RENDER_GIT_COMMIT", "GIT_COMMIT", "SOURCE_VERSION"):
+        value = (os.environ.get(name) or "").strip()
+        if value:
+            return value[:12]
+    for path in (*extra_paths, Path(__file__).with_name("GIT_SHA"), Path("/app/GIT_SHA")):
+        try:
+            value = path.read_text(encoding="utf-8").strip()
+        except OSError:
+            continue
+        if value:
+            return value.split()[0][:12]
+    return "unknown"
+
+
+CODE_ID = code_id()
 WORK = Path(os.environ.get("MEDIAFORGE_WORK", "/tmp/mediaforge"))
 WORK.mkdir(parents=True, exist_ok=True)
 
@@ -885,12 +911,12 @@ async def unhandled_exception(request: Request, exc: Exception):  # noqa: ANN001
 
 @app.get("/")
 def root():
-    return {"service": "MediaForge engine", "version": APP_VERSION, "ffmpeg": bool(FFMPEG)}
+    return {"service": "MediaForge engine", "version": APP_VERSION, "code": CODE_ID, "ffmpeg": bool(FFMPEG)}
 
 
 @app.get("/health")
 def health():
-    return {"ok": True, "ffmpeg": bool(FFMPEG)}
+    return {"ok": True, "ffmpeg": bool(FFMPEG), "code": CODE_ID}
 
 
 def diag_allowed(token: Optional[str]) -> bool:

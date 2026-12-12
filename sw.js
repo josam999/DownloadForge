@@ -1,4 +1,4 @@
-const CACHE = 'downloadforge-v24';
+const CACHE = 'downloadforge-v25';
 const FILES = ['./', './index.html', './about.html', './manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {

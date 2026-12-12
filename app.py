@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import threading
 import time
+import secrets
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -32,6 +33,12 @@ WORK.mkdir(parents=True, exist_ok=True)
 MAX_DURATION_S = 4 * 3600            # 4 hours
 MAX_BYTES = 1_400 * 1024 * 1024      # ~1.4 GB
 JOB_TTL_S = 3600                     # finished files live one hour
+# A free instance holds every finished file for that hour, so one person looping the app
+# could fill the disk. Twelve files at the sizes this app actually produces (tens to a
+# couple of hundred MB) is well under a gigabyte; the byte ceiling is the real guard and
+# the count stops a run of tiny files from holding twelve slots for an hour each.
+MAX_RETAINED_JOBS = 12
+MAX_RETAINED_BYTES = 2 * 1024 * 1024 * 1024
 
 app = FastAPI(title="MediaForge engine", version=APP_VERSION)
 ORIGINS = [o.strip() for o in os.environ.get(
@@ -1268,8 +1275,15 @@ def api_start(payload: Dict[str, Any]):
         if active >= 3:
             raise HTTPException(status_code=429,
                                 detail="Three downloads are already running. Try again in a moment.")
+        finished = [j for j in JOBS.values() if j.get("stage") == "done"]
+        held = sum(int(j.get("size") or 0) for j in finished)
+        if len(finished) >= MAX_RETAINED_JOBS or held >= MAX_RETAINED_BYTES:
+            raise HTTPException(status_code=503,
+                                detail="السيرفر مشغول دلوقتي: فيه ملفات لسه محفوظة عليه. استنى شوية وجرّب تاني.")
         job_id = uuid.uuid4().hex[:16]
-        JOBS[job_id] = {"id": job_id, "stage": "queued", "progress": 0.0,
+        # the id names the job, the token unlocks it: an id alone is worth nothing
+        token = secrets.token_hex(24)
+        JOBS[job_id] = {"id": job_id, "stage": "queued", "progress": 0.0, "token": token,
                         "created": time.time(), "kind": kind, "choice": choice}
     try:
         direct_ok = resolve_direct(url) is not None
@@ -1280,23 +1294,65 @@ def api_start(payload: Dict[str, Any]):
     else:
         target = _run_job_yt if yt_inner.is_youtube(url) else _run_job
     threading.Thread(target=target, args=(job_id, url, kind, choice), daemon=True).start()
-    return {"job": job_id}
+    return {"job": job_id, "token": token}
 
 
 @app.get("/api/job/{job_id}")
-def api_job(job_id: str):
+def api_job(job_id: str, request: Request):
     with LOCK:
         job = JOBS.get(job_id)
         if not job:
             raise HTTPException(status_code=404, detail="That download no longer exists.")
-        return {k: v for k, v in job.items() if k != "path"}
+        if not _token_ok(request, job):
+            return _deny()
+        return {k: v for k, v in job.items() if k not in ("path", "token", "ticket")}
+
+
+def _deny():
+    """The same refusal the edge gives for a bare id, so a wrong token discloses nothing."""
+    return JSONResponse({"ok": False, "error": "private"}, status_code=403)
+
+
+def _token_ok(request: Request, job: Dict[str, Any]) -> bool:
+    got = request.headers.get("x-df-token") or ""
+    want = job.get("token") or ""
+    return bool(want) and bool(got) and secrets.compare_digest(got, want)
+
+
+@app.post("/api/ticket/{job_id}")
+def api_ticket(job_id: str, request: Request):
+    """A file too large to hold in memory is saved by letting the browser fetch the URL
+    itself, and a navigation cannot carry a header. This mints a two-minute, single-use
+    ticket for exactly that case, so the ordinary path never puts a usable URL anywhere."""
+    with LOCK:
+        job = JOBS.get(job_id)
+        if not job:
+            return _deny()
+        if not _token_ok(request, job):
+            return _deny()
+        if job.get("stage") != "done" or not job.get("path"):
+            raise HTTPException(status_code=404, detail="That file is not ready.")
+        t = secrets.token_hex(16)
+        job["ticket"] = (t, time.time() + 120)
+    return {"t": t}
 
 
 @app.get("/api/file/{job_id}")
-def api_file(job_id: str):
+def api_file(job_id: str, request: Request, t: Optional[str] = None):
     with LOCK:
         job = JOBS.get(job_id)
-    if not job or job.get("stage") != "done" or not job.get("path"):
+        if not job:
+            return _deny()
+        allowed = _token_ok(request, job)
+        if not allowed and t:
+            tick = job.get("ticket")
+            if tick and tick[1] > time.time() and secrets.compare_digest(str(t), tick[0]):
+                job["ticket"] = None          # single use
+                allowed = True
+        if not allowed:
+            return _deny()
+        ready = job.get("stage") == "done" and job.get("path")
+    if not ready:
         raise HTTPException(status_code=404, detail="That file is not ready.")
     path = Path(job["path"])
     if not path.exists():

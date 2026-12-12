@@ -361,10 +361,16 @@ async function fetchJson(url, opts, attempts) {
      joins or encodes, so quiet is normal there, but quiet forever is not.
    - three poll failures in a row: the page has lost the server, which is different from a
      server that is working slowly, and it deserves its own words. */
-const STALL_QUIET_MS = 60 * 1000;
+/* the quiet limit can be overridden at load time, so the same code can be exercised at
+   a faster clock instead of waiting a real minute to see what it says */
+const STALL_QUIET_MS = +(window.__dfStallMs || 60 * 1000);
 const STALL_FFMPEG_MS = 8 * 60 * 1000;
 const MAX_POLL_ERRORS = 3;
 let lastMoveAt = 0, lastMoveKey = '', pollErrors = 0;
+/* A stalled job is watched more slowly, never abandoned: the file may still be coming, and
+   a page that stopped looking would have told the person a lie and then thrown the file away. */
+let stalled = false;
+const STALL_POLL_MS = 5000;
 
 function stallVerdict(j, lastAt, now) {
   const stage = String((j && j.stage) || '');
@@ -511,7 +517,7 @@ async function start(item) {
   el.retry.classList.add('hidden');
   el.stage.textContent = 'Starting…'; el.pct.textContent = '0%'; el.fill.style.width = '0%';
   jobToken = null;
-  lastMoveAt = Date.now(); lastMoveKey = ''; pollErrors = 0;
+  lastMoveAt = Date.now(); lastMoveKey = ''; pollErrors = 0; stalled = false;
   dlMark = null; dlSpeed = 0;
   el.jmeta.textContent = item.label + ' · ' + fmtSize(item.size);
   try {
@@ -551,14 +557,28 @@ async function poll() {
     if (!r.ok) throw new Error('status ' + r.status);
     const j = await r.json();
     const key = j.stage + '|' + Math.round(j.progress || 0) + '|' + (j.downloaded || 0);
-    if (key !== lastMoveKey) { lastMoveKey = key; lastMoveAt = Date.now(); pollErrors = 0; }
+    const wasStalled = stalled;
+    if (key !== lastMoveKey) {
+      lastMoveKey = key; lastMoveAt = Date.now(); pollErrors = 0;
+      if (stalled) {
+        // it was not stuck after all: say so rather than pretend the page was right
+        stalled = false;
+        clearInterval(timer);
+        timer = setInterval(poll, 1500);
+        el.retry.classList.add('hidden');
+      }
+    }
     const stall = stallVerdict(j, lastMoveAt, Date.now());
-    if (stall) {
+    if (stall && !stalled) {
       clearInterval(timer);
+      stalled = true;
       el.stage.textContent = 'Stalled';
       el.jmeta.textContent = 'The server has not moved for ' + fmtWait(stall.quietFor / 1000)
-        + ' — it is stuck at ' + (stall.stage || 'working') + ', not still working. Tap Try again to start it over.';
+        + ' — it looks stuck at ' + (stall.stage || 'working') + ', not still working. Tap Try again to start it over, '
+        + 'or leave this open: the page keeps checking, and if the file arrives it will show up here.';
       el.retry.classList.remove('hidden');
+      clearInterval(timer);
+      timer = setInterval(poll, STALL_POLL_MS);
       return;
     }
     const pct = Math.max(0, Math.min(100, Math.round(j.progress || 0)));
@@ -593,7 +613,8 @@ async function poll() {
       clearInterval(timer);
       el.fill.style.width = '100%'; el.pct.textContent = '100%';
       el.stage.textContent = 'Ready';
-      el.jmeta.textContent = (j.filename || 'file') + ' · ' + fmtSize(j.size);
+      el.jmeta.textContent = (j.filename || 'file') + ' · ' + fmtSize(j.size)
+        + (wasStalled ? ' · the server was slower than the page expected, but it finished' : '');
       el.dl.classList.remove('hidden');
       el.dltip.classList.remove('hidden');
       el.dlalt.classList.add('hidden');

@@ -352,6 +352,31 @@ async function fetchJson(url, opts, attempts) {
   return last || { r: null, d: null };
 }
 
+/* A job that stops moving must not leave the page silent: a person watching 0% with no
+   error has nothing to act on. These are the limits, and why they are these numbers:
+   - queued / preparing / downloading: 60s without a single byte or percent of movement.
+     The free host sleeps and can take up to a minute to wake, so a shorter limit would
+     cry wolf on every cold start; the stall that was seen live sat at 0% for ninety.
+   - processing / converting: 8 minutes. ffmpeg genuinely sits at one percentage while it
+     joins or encodes, so quiet is normal there, but quiet forever is not.
+   - three poll failures in a row: the page has lost the server, which is different from a
+     server that is working slowly, and it deserves its own words. */
+const STALL_QUIET_MS = 60 * 1000;
+const STALL_FFMPEG_MS = 8 * 60 * 1000;
+const MAX_POLL_ERRORS = 3;
+let lastMoveAt = 0, lastMoveKey = '', pollErrors = 0;
+
+function stallVerdict(j, lastAt, now) {
+  const stage = String((j && j.stage) || '');
+  // only a stage that is supposed to move can be stuck; done, error and anything unknown
+  // are the server telling us where it stands, not a job that has stopped talking
+  if (['queued', 'preparing', 'downloading', 'processing', 'converting'].indexOf(stage) < 0) return null;
+  const quietFor = now - lastAt;
+  const limit = (stage === 'processing' || stage === 'converting') ? STALL_FFMPEG_MS : STALL_QUIET_MS;
+  if (quietFor < limit) return null;
+  return { stage: stage, quietFor: quietFor, limit: limit };
+}
+
 const fmtSize = (b) => {
   if (b === 0) return '0 B';
   if (!b) return 'size unknown';
@@ -486,6 +511,7 @@ async function start(item) {
   el.retry.classList.add('hidden');
   el.stage.textContent = 'Starting…'; el.pct.textContent = '0%'; el.fill.style.width = '0%';
   jobToken = null;
+  lastMoveAt = Date.now(); lastMoveKey = ''; pollErrors = 0;
   dlMark = null; dlSpeed = 0;
   el.jmeta.textContent = item.label + ' · ' + fmtSize(item.size);
   try {
@@ -522,7 +548,19 @@ async function poll() {
       el.retry.classList.remove('hidden');
       return;
     }
+    if (!r.ok) throw new Error('status ' + r.status);
     const j = await r.json();
+    const key = j.stage + '|' + Math.round(j.progress || 0) + '|' + (j.downloaded || 0);
+    if (key !== lastMoveKey) { lastMoveKey = key; lastMoveAt = Date.now(); pollErrors = 0; }
+    const stall = stallVerdict(j, lastMoveAt, Date.now());
+    if (stall) {
+      clearInterval(timer);
+      el.stage.textContent = 'Stalled';
+      el.jmeta.textContent = 'The server has not moved for ' + fmtWait(stall.quietFor / 1000)
+        + ' — it is stuck at ' + (stall.stage || 'working') + ', not still working. Tap Try again to start it over.';
+      el.retry.classList.remove('hidden');
+      return;
+    }
     const pct = Math.max(0, Math.min(100, Math.round(j.progress || 0)));
     el.fill.style.width = pct + '%';
     el.pct.textContent = pct + '%';
@@ -572,7 +610,17 @@ async function poll() {
       }
       el.retry.classList.remove('hidden');
     }
-  } catch { /* keep polling */ }
+  } catch (err) {
+    // a lost server is not a slow server, and after three misses the page has to say so
+    pollErrors++;
+    if (pollErrors >= MAX_POLL_ERRORS) {
+      clearInterval(timer);
+      el.stage.textContent = 'Lost contact';
+      el.jmeta.textContent = 'The page has not heard from the server for ' + pollErrors
+        + ' checks in a row. It may have restarted. Tap Try again.';
+      el.retry.classList.remove('hidden');
+    }
+  }
 }
 
 const fileUrl = () => ENGINE + '/api/file/' + current;

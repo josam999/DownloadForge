@@ -214,7 +214,11 @@ def redirect_checked(url: str) -> str:
         try:
             req = urllib.request.Request(cur, method="HEAD",
                                          headers={"User-Agent": "Mozilla/5.0 (compatible; MediaForge)"})
-            opener.open(req, timeout=12)
+            # three seconds, not twelve: the worker in front gives a backend two seconds before
+            # it moves on, so a slow HEAD here would hold that window open and the person would
+            # see "the operation was aborted" instead of a clean refusal. Failing fast leaves
+            # the decision to the engine, which is where it belongs.
+            opener.open(req, timeout=3)
             return cur
         except urllib.error.HTTPError as exc:
             loc = exc.headers.get("Location") if exc.headers else None

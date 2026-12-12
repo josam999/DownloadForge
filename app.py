@@ -41,7 +41,10 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=ORIGINS,
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type", "Range", "X-DF-Key"],
+    # x-df-token makes every poll a non-simple request, so the browser asks with an
+    # OPTIONS preflight first and refuses the poll if this list does not name the
+    # header. Leaving it out broke every poll while /api/start kept working.
+    allow_headers=["Content-Type", "Range", "X-DF-Key", "X-DF-Token"],
     expose_headers=["Content-Disposition"],
     max_age=86400,
 )

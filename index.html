@@ -303,6 +303,10 @@ const el = { url:$('url'), go:$('go'), hint:$('hint'), result:$('result'), list:
   dltip:$('dltip'), dlalt:$('dlalt'), retry:$('retry') };
 
 let info = null, tab = 'video', timer = null, current = null, lastPick = null, slow = null;
+/* The id names the job, this token unlocks it. The server mints it when the job starts and
+   it stays here in memory: never in the URL, never in history, never in the blob. */
+let jobToken = null;
+const authHeaders = () => (jobToken ? { 'x-df-token': jobToken } : {});
 let dlMark = null, dlSpeed = 0;
 const english = (m) => (/[^\x00-\x7F]/.test(String(m || '')) ? '' : String(m || ''));
 // never show a raw server exception: it means nothing to the person reading it
@@ -481,6 +485,7 @@ async function start(item) {
   el.dltip.classList.add('hidden');
   el.retry.classList.add('hidden');
   el.stage.textContent = 'Starting…'; el.pct.textContent = '0%'; el.fill.style.width = '0%';
+  jobToken = null;
   dlMark = null; dlSpeed = 0;
   el.jmeta.textContent = item.label + ' · ' + fmtSize(item.size);
   try {
@@ -490,8 +495,11 @@ async function start(item) {
       body: JSON.stringify({ url: info.url, kind: tab, choice: item.id })
     }, 3);
     const r = got.r, d = got.d;
+    // the server's own "full" answer is Arabic and this page is English, so it is said here
+    if (r && r.status === 503) throw new Error('The server is holding its limit of finished files right now. Try again in a few minutes.');
     if (!r || !r.ok || !d || !d.job) throw new Error((d && (d.detail || d.error)) || (got.netErr ? 'Failed to fetch' : 'Could not start the download.'));
     current = d.job;
+    jobToken = d.token || null;
     poll();
     timer = setInterval(poll, 1500);
     el.job.scrollIntoView({ behavior:'smooth', block:'nearest' });
@@ -506,8 +514,8 @@ async function start(item) {
 async function poll() {
   if (!current) return;
   try {
-    const r = await fetch(API + '/api/job/' + current);
-    if (r.status === 404) {
+    const r = await fetch(API + '/api/job/' + current, { headers: authHeaders(), cache: 'no-store' });
+    if (r.status === 404 || r.status === 403) {
       clearInterval(timer);
       el.stage.textContent = 'That download is gone';
       el.jmeta.textContent = 'The server restarted while it was working (the free plan does that). Start it again.';
@@ -580,7 +588,7 @@ function savedName() {
 }
 
 function saveBlob(url, name, onPct) {
-  return fetch(url, { cache: 'no-store' }).then((r) => {
+  return fetch(url, { cache: 'no-store', headers: authHeaders() }).then((r) => {
     if (!r.ok) throw new Error('not ready');
     const total = +(r.headers.get('content-length') || 0);
     if (total && total > SAVE_CAP) {
@@ -632,11 +640,27 @@ async function beginDownload() {
     el.dl.textContent = 'Download file';
     if (err && err.tooBig) {
       el.dltip.textContent = 'This file is ' + fmtSize(err.size) + '. That is too big to hold in memory on this page, so your browser downloads it directly instead.';
-      window.location.assign(url);
+      // a navigation cannot carry a header, so ask for a two-minute single-use pass
+      try {
+        const tr = await fetch(API + '/api/ticket/' + current, { method: 'POST', headers: authHeaders(), cache: 'no-store' });
+        const td = await tr.json().catch(() => null);
+        if (!tr.ok || !td || !td.t) throw new Error('no ticket');
+        window.location.assign(url + '?t=' + encodeURIComponent(td.t));
+      } catch {
+        el.dltip.textContent = 'That file is too big to save here and the server would not issue a one-time pass for it. Try again, or pick a smaller size.';
+      }
     } else {
       el.dltip.textContent = 'The file did not start saving. Tap the button once more, or use the backup link below.';
-      el.dlalt.href = url;
+      el.dlalt.href = '#';
       el.dlalt.classList.remove('hidden');
+      // the backup link is followed by a navigation, which cannot carry the token, so it
+      // gets the same single-use pass the over-cap path uses. The click handler below still
+      // saves through the page with the token; the ticket is only for open-in-new-tab.
+      try {
+        const tr = await fetch(API + '/api/ticket/' + current, { method: 'POST', headers: authHeaders(), cache: 'no-store' });
+        const td = await tr.json().catch(() => null);
+        if (tr.ok && td && td.t) el.dlalt.href = url + '?t=' + encodeURIComponent(td.t);
+      } catch { /* the button above still works with the token */ }
     }
   }
 }
@@ -646,6 +670,7 @@ el.dl.addEventListener('click', beginDownload);
 el.dlalt.addEventListener('click', async (e) => {
   e.preventDefault();
   if (!current) return;
+  jobToken = jobToken || null;
   el.dlalt.textContent = 'Saving…';
   try {
     await saveBlob(fileUrl(), savedName(), null);

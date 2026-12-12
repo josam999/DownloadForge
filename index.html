@@ -304,14 +304,15 @@ const el = { url:$('url'), go:$('go'), hint:$('hint'), result:$('result'), list:
 
 let info = null, tab = 'video', timer = null, current = null, lastPick = null, slow = null;
 /* The id names the job, this token unlocks it. The server mints it when the job starts and
-   it stays in memory. It travels in the query string of the page's own fetches, never in an
-   anchor, a history entry or a blob, so there is nothing a person can see, copy or open.
-   Why not a header: x-df-token makes the request non-simple, so the browser asks the edge
-   with an OPTIONS preflight first, and the edge answers that itself with a fixed list that
-   does not name x-df-token. Every poll was blocked before it was sent. The server still
-   accepts the header, so the day that edge is fixed this can move back with no other change. */
+   it stays in memory. It travels in an X-DF-Token header on the page's own fetches: the edge
+   names that header in its CORS answer, so the preflight passes, and it forwards the header
+   to the engine. Nothing about the token lands in a URL, a log line or a screenshot. */
 let jobToken = null;
-const withToken = (url) => (jobToken ? url + (url.indexOf('?') < 0 ? '?' : '&') + 'tok=' + encodeURIComponent(jobToken) : url);
+function dfFetch(url, init) {
+  init = Object.assign({ cache: 'no-store' }, init || {});
+  if (jobToken) init.headers = Object.assign({}, init.headers || {}, { 'X-DF-Token': jobToken });
+  return fetch(url, init);
+}
 let dlMark = null, dlSpeed = 0;
 const english = (m) => (/[^\x00-\x7F]/.test(String(m || '')) ? '' : String(m || ''));
 // never show a raw server exception: it means nothing to the person reading it
@@ -572,7 +573,7 @@ async function start(item) {
 async function poll() {
   if (!current) return;
   try {
-    const r = await fetch(withToken(API + '/api/job/' + current), { cache: 'no-store' });
+    const r = await dfFetch(API + '/api/job/' + current);
     if (r.status === 404 || r.status === 403) {
       clearInterval(timer);
       el.stage.textContent = 'That download is gone';
@@ -694,7 +695,7 @@ function savedName() {
 }
 
 function saveBlob(url, name, onPct) {
-  return fetch(withToken(url), { cache: 'no-store' }).then((r) => {
+  return dfFetch(url).then((r) => {
     if (!r.ok) throw new Error('not ready');
     const total = +(r.headers.get('content-length') || 0);
     if (total && total > SAVE_CAP) {
@@ -748,7 +749,7 @@ async function beginDownload() {
       el.dltip.textContent = 'This file is ' + fmtSize(err.size) + '. That is too big to hold in memory on this page, so your browser downloads it directly instead.';
       // a navigation cannot carry a header, so ask for a two-minute single-use pass
       try {
-        const tr = await fetch(withToken(API + '/api/ticket/' + current), { method: 'POST', cache: 'no-store' });
+        const tr = await dfFetch(API + '/api/ticket/' + current, { method: 'POST' });
         const td = await tr.json().catch(() => null);
         if (!tr.ok || !td || !td.t) throw new Error('no ticket');
         window.location.assign(url + '?t=' + encodeURIComponent(td.t));
@@ -763,7 +764,7 @@ async function beginDownload() {
       // gets the same single-use pass the over-cap path uses. The click handler below still
       // saves through the page with the token; the ticket is only for open-in-new-tab.
       try {
-        const tr = await fetch(withToken(API + '/api/ticket/' + current), { method: 'POST', cache: 'no-store' });
+        const tr = await dfFetch(API + '/api/ticket/' + current, { method: 'POST' });
         const td = await tr.json().catch(() => null);
         if (tr.ok && td && td.t) el.dlalt.href = url + '?t=' + encodeURIComponent(td.t);
       } catch { /* the button above still works with the token */ }

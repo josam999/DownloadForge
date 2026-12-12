@@ -280,7 +280,7 @@ footer{margin-top:6px}
       <div class="bar"><i id="fill"></i></div>
       <p class="note" id="jmeta" style="margin:0 0 12px"></p>
       <button class="btn hidden" id="dl" type="button">Download file</button>
-      <p class="note hidden" id="dltip">Your browser takes over the transfer and shows it in its downloads. If nothing starts, tap the button once more, or use the backup link below.</p>
+      <p class="note hidden" id="dltip">The file is saved straight from this page into your downloads. Nothing is stored and no link leaves the page.</p>
       <a class="note hidden" id="dlalt" href="#">Backup: save it through the page</a>
       <button class="ghost hidden" id="retry" type="button">Try again</button>
     </section>
@@ -541,29 +541,76 @@ async function poll() {
 
 const fileUrl = () => ENGINE + '/api/file/' + current;
 
+/* Saving goes through the page: the file is fetched here and handed to the browser as a
+   local blob, so the session-bound URL never becomes a link the user can copy, share or
+   retry from outside the page. A file too large to hold in memory falls back to a direct
+   browser download, and says so plainly instead of failing. */
+const SAVE_CAP = 150 * 1024 * 1024;
+
+function savedName() {
+  return String(el.jmeta.textContent || 'download').split(' · ')[0] || 'download';
+}
+
+function saveBlob(url, name, onPct) {
+  return fetch(url, { cache: 'no-store' }).then((r) => {
+    if (!r.ok) throw new Error('not ready');
+    const total = +(r.headers.get('content-length') || 0);
+    if (total && total > SAVE_CAP) {
+      const e = new Error('too big'); e.tooBig = true; e.size = total; throw e;
+    }
+    const read = (r.body && r.body.getReader)
+      ? (async () => {
+          const reader = r.body.getReader();
+          const parts = []; let got = 0;
+          for (;;) {
+            const step = await reader.read();
+            if (step.done) break;
+            parts.push(step.value);
+            got += step.value.length;
+            if (onPct) onPct(got, total);
+          }
+          return new Blob(parts, { type: r.headers.get('content-type') || 'application/octet-stream' });
+        })()
+      : r.blob();
+    return read.then((blob) => {
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objUrl;
+      a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(objUrl), 120000);
+      return blob.size;
+    });
+  });
+}
+
 async function beginDownload() {
   if (!current) return;
   const url = fileUrl();
+  const name = savedName();
   el.dl.disabled = true;
-  el.dl.textContent = 'Checking…';
-  // ask for the first byte: cheap, and proves the file is still on the server
-  let ready = 'unknown';
+  el.dl.textContent = 'Saving…';
+  el.dltip.classList.remove('hidden');
+  el.dltip.textContent = 'Saving through this page…';
   try {
-    const h = await fetch(url, { cache:'no-store', headers:{ Range:'bytes=0-0' } });
-    ready = h.ok ? true : false;
-  } catch { ready = 'unknown'; }   // a blocked check must not block the download
-  el.dl.disabled = false;
-  el.dl.textContent = 'Download file';
-  if (ready === false) {
-    el.stage.textContent = 'That did not work';
-    el.jmeta.textContent = 'The file is not ready on the server any more. Tap Try again to prepare it again.';
-    el.retry.classList.remove('hidden');
-    return;
+    const size = await saveBlob(url, name, (got, total) => {
+      el.dl.textContent = 'Saving… ' + (total ? Math.min(100, Math.round(got / total * 100)) + '%' : fmtSize(got));
+    });
+    el.dl.textContent = 'Saved';
+    el.dltip.textContent = 'Saved: ' + fmtSize(size) + ' went to your downloads. No link left the page.';
+    setTimeout(() => { el.dl.disabled = false; el.dl.textContent = 'Download file'; }, 4000);
+  } catch (err) {
+    el.dl.disabled = false;
+    el.dl.textContent = 'Download file';
+    if (err && err.tooBig) {
+      el.dltip.textContent = 'This file is ' + fmtSize(err.size) + '. That is too big to hold in memory on this page, so your browser downloads it directly instead.';
+      window.location.assign(url);
+    } else {
+      el.dltip.textContent = 'The file did not start saving. Tap the button once more, or use the backup link below.';
+      el.dlalt.href = url;
+      el.dlalt.classList.remove('hidden');
+    }
   }
-  el.dlalt.href = url;
-  el.dlalt.classList.remove('hidden');
-  // a real navigation, not a blob: the phone's own download manager owns the transfer
-  window.location.assign(url);
 }
 
 el.dl.addEventListener('click', beginDownload);
@@ -571,18 +618,9 @@ el.dl.addEventListener('click', beginDownload);
 el.dlalt.addEventListener('click', async (e) => {
   e.preventDefault();
   if (!current) return;
-  const url = fileUrl();
   el.dlalt.textContent = 'Saving…';
   try {
-    const r = await fetch(url);
-    if (!r.ok) throw new Error('not ready');
-    const blob = await r.blob();
-    const a = document.createElement('a');
-    const objUrl = URL.createObjectURL(blob);
-    a.href = objUrl;
-    a.download = String(el.jmeta.textContent || 'download').split(' · ')[0] || 'download';
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(objUrl), 60000);
+    await saveBlob(fileUrl(), savedName(), null);
     el.dlalt.textContent = 'Saved through the page';
   } catch {
     el.dlalt.textContent = 'Backup: save it through the page';

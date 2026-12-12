@@ -365,12 +365,24 @@ async function fetchJson(url, opts, attempts) {
    a faster clock instead of waiting a real minute to see what it says */
 const STALL_QUIET_MS = +(window.__dfStallMs || 60 * 1000);
 const STALL_FFMPEG_MS = 8 * 60 * 1000;
-const MAX_POLL_ERRORS = 3;
-let lastMoveAt = 0, lastMoveKey = '', pollErrors = 0;
+/* Contact is measured in time, not in failed attempts. The stall limit allows a cold start
+   of up to a minute, so calling the server dead after three quick misses contradicted it -
+   a waking host was being written off in seconds. 75 seconds is that same minute with a
+   margin: a host that is still waking is never called gone, and a host that really died is
+   named about as fast as a stalled job would be. */
+/* overridable at load for the same reason the stall limit is: the live check can run the
+   whole ladder in seconds instead of a real minute and a quarter */
+const LOST_CONTACT_MS = +(window.__dfLostMs || 75 * 1000);
+let lastMoveAt = 0, lastMoveKey = '', lastOkAt = 0, lostContact = false;
 /* A stalled job is watched more slowly, never abandoned: the file may still be coming, and
    a page that stopped looking would have told the person a lie and then thrown the file away. */
 let stalled = false;
 const STALL_POLL_MS = 5000;
+
+function lostVerdict(lastOkAt, now) {
+  if (!lastOkAt) return null;
+  return (now - lastOkAt >= LOST_CONTACT_MS) ? { quietFor: now - lastOkAt, limit: LOST_CONTACT_MS } : null;
+}
 
 function stallVerdict(j, lastAt, now) {
   const stage = String((j && j.stage) || '');
@@ -517,7 +529,7 @@ async function start(item) {
   el.retry.classList.add('hidden');
   el.stage.textContent = 'Starting…'; el.pct.textContent = '0%'; el.fill.style.width = '0%';
   jobToken = null;
-  lastMoveAt = Date.now(); lastMoveKey = ''; pollErrors = 0; stalled = false;
+  lastMoveAt = Date.now(); lastMoveKey = ''; lastOkAt = Date.now(); lostContact = false; stalled = false;
   dlMark = null; dlSpeed = 0;
   el.jmeta.textContent = item.label + ' · ' + fmtSize(item.size);
   try {
@@ -556,10 +568,18 @@ async function poll() {
     }
     if (!r.ok) throw new Error('status ' + r.status);
     const j = await r.json();
+    lastOkAt = Date.now();
+    if (lostContact) {
+      lostContact = false;
+      clearInterval(timer);
+      timer = setInterval(poll, 1500);
+      el.retry.classList.add('hidden');
+      el.jmeta.textContent = 'Back in contact with the server.';
+    }
     const key = j.stage + '|' + Math.round(j.progress || 0) + '|' + (j.downloaded || 0);
     const wasStalled = stalled;
     if (key !== lastMoveKey) {
-      lastMoveKey = key; lastMoveAt = Date.now(); pollErrors = 0;
+      lastMoveKey = key; lastMoveAt = Date.now();
       if (stalled) {
         // it was not stuck after all: say so rather than pretend the page was right
         stalled = false;
@@ -632,14 +652,17 @@ async function poll() {
       el.retry.classList.remove('hidden');
     }
   } catch (err) {
-    // a lost server is not a slow server, and after three misses the page has to say so
-    pollErrors++;
-    if (pollErrors >= MAX_POLL_ERRORS) {
-      clearInterval(timer);
+    // a lost server is not a slow server, but a waking one is neither: judge it on time
+    const lost = lostVerdict(lastOkAt, Date.now());
+    if (lost && !lostContact) {
+      lostContact = true;
       el.stage.textContent = 'Lost contact';
-      el.jmeta.textContent = 'The page has not heard from the server for ' + pollErrors
-        + ' checks in a row. It may have restarted. Tap Try again.';
+      el.jmeta.textContent = 'The page has not reached the server for ' + fmtWait(lost.quietFor / 1000)
+        + '. It may have restarted or still be waking. Tap Try again, or leave this open: the page keeps trying, '
+        + 'and the file will appear here if the server comes back with it.';
       el.retry.classList.remove('hidden');
+      clearInterval(timer);
+      timer = setInterval(poll, STALL_POLL_MS);
     }
   }
 }

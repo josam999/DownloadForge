@@ -48,16 +48,37 @@ def player(url: str) -> Dict[str, Any]:
         "racyCheckOk": True,
     }).encode()
     if PROXY:
-        get = urllib.request.Request(f"{PROXY}/raw?v={vid}", headers={"User-Agent": UA})
-        try:
-            with urllib.request.urlopen(get, timeout=40) as r:
-                data = json.loads(r.read().decode("utf-8", "replace"))
-        except Exception as exc:  # noqa: BLE001
-            raise InnertubeError(f"YouTube lookup failed: {exc}") from exc
-        status = (data.get("playabilityStatus") or {})
-        if status.get("status") != "OK":
-            raise InnertubeError("Video unavailable: " + (status.get("reason") or "unknown"))
-        return data
+        # The resolver refuses at random: YouTube asks it to prove it is not a robot, and
+        # roughly half of all requests get that answer. A fresh request gets through often
+        # enough that retrying is worth it, so try a few times before believing the refusal.
+        # Measured against the live resolver on 2026-12-12: one attempt ~40% success,
+        # four attempts ~50%, so this helps but does not cure it.
+        last = ""
+        for attempt in range(4):
+            if attempt:
+                time.sleep(0.6 + 0.9 * attempt)
+            get = urllib.request.Request(f"{PROXY}/raw?v={vid}", headers={"User-Agent": UA})
+            try:
+                with urllib.request.urlopen(get, timeout=40) as r:
+                    data = json.loads(r.read().decode("utf-8", "replace"))
+            except Exception as exc:  # noqa: BLE001
+                last = f"YouTube lookup failed: {exc}"
+                continue
+            status = (data.get("playabilityStatus") or {})
+            if status.get("status") == "OK":
+                return data
+            # the resolver says why in its own words; keep them instead of inventing
+            # "Video unavailable", which blames the video for the server being refused
+            why = (data.get("error") or status.get("reason") or "").strip()
+            tried = data.get("tried") or []
+            if why:
+                last = why + (" (" + ", ".join(map(str, tried)) + ")" if tried else "")
+            else:
+                last = "Video unavailable: " + (status.get("status") or "unknown")
+            # only a refusal is worth another go; a private or deleted video stays that way
+            if not re.search(r"bot|robot|LOGIN_REQUIRED|sign in to confirm", why, re.I):
+                break
+        raise InnertubeError(last or "YouTube would not hand the video over")
     req = urllib.request.Request(
         "https://www.youtube.com/youtubei/v1/player?prettyPrint=false", data=body,
         headers={"Content-Type": "application/json", "User-Agent": UA,

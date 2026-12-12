@@ -294,8 +294,8 @@ footer{margin-top:6px}
 </div>
 
 <script>
-const API = 'https://downloadforge-resolver.josami0001.workers.dev';
-const ENGINE = 'https://mediaforge-api-th5n.onrender.com';
+const API = 'https://downloadforge-edge.josami0001.workers.dev';
+const ENGINE = API;  // the edge worker in front of both engines
 const $ = (id) => document.getElementById(id);
 const el = { url:$('url'), go:$('go'), hint:$('hint'), result:$('result'), list:$('list'),
   title:$('title'), sub2:$('sub2'), thumb:$('thumb'), note:$('note'), tabs:$('tabs'),

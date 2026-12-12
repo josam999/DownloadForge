@@ -651,8 +651,16 @@ async function beginDownload() {
       }
     } else {
       el.dltip.textContent = 'The file did not start saving. Tap the button once more, or use the backup link below.';
-      el.dlalt.href = url;
+      el.dlalt.href = '#';
       el.dlalt.classList.remove('hidden');
+      // the backup link is followed by a navigation, which cannot carry the token, so it
+      // gets the same single-use pass the over-cap path uses. The click handler below still
+      // saves through the page with the token; the ticket is only for open-in-new-tab.
+      try {
+        const tr = await fetch(API + '/api/ticket/' + current, { method: 'POST', headers: authHeaders(), cache: 'no-store' });
+        const td = await tr.json().catch(() => null);
+        if (tr.ok && td && td.t) el.dlalt.href = url + '?t=' + encodeURIComponent(td.t);
+      } catch { /* the button above still works with the token */ }
     }
   }
 }
@@ -662,6 +670,7 @@ el.dl.addEventListener('click', beginDownload);
 el.dlalt.addEventListener('click', async (e) => {
   e.preventDefault();
   if (!current) return;
+  jobToken = jobToken || null;
   el.dlalt.textContent = 'Saving…';
   try {
     await saveBlob(fileUrl(), savedName(), null);

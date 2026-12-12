@@ -1317,7 +1317,11 @@ def _deny():
 
 
 def _token_ok(request: Request, job: Dict[str, Any]) -> bool:
-    got = request.headers.get("x-df-token") or ""
+    # The token may arrive in the header or in ?tok=. The page uses the query string
+    # because a header makes the request non-simple, and the edge's own preflight answer
+    # does not name x-df-token, so the browser blocked every poll before sending it. The
+    # header stays accepted so a fixed edge needs no change here.
+    got = request.headers.get("x-df-token") or request.query_params.get("tok") or ""
     want = job.get("token") or ""
     return bool(want) and bool(got) and secrets.compare_digest(got, want)
 

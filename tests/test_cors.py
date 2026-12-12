@@ -1,7 +1,31 @@
 """The browser will not send a poll that carries x-df-token unless the preflight
 names the header. TestClient answers OPTIONS through the same middleware the
 browser talks to, so this test fails when the list is short - which is how the
-token binding broke every poll in production while every other test passed."""
+token binding broke every poll in production while every other test passed.
+
+Read this before changing how the token is sent, or before deleting anything here.
+
+The page does NOT send x-df-token. It sends the token as ?tok= on the poll, the file
+fetch and the ticket request, and the engine accepts either the query parameter or the
+header. That is deliberate, and it is not tidying left undone:
+
+  * A request carrying x-df-token is not a simple request, so the browser asks the edge
+    with an OPTIONS preflight before it will send the real one.
+  * The edge worker in front of the engine answers that preflight itself, with a fixed
+    access-control-allow-headers list of "Content-Type,Range". It does not name
+    x-df-token, and the worker is deployed outside this repo, so it cannot be fixed from
+    here.
+  * With the header, the browser therefore blocks every poll and the page can only
+    report "Failed to fetch" / "Lost contact" while the server is perfectly healthy.
+    That happened, on the deployed build, for real users.
+
+So the header path only works if the edge is ever changed to allow the header. This
+test exists so that the server side is ready for that day: if someone fixes the edge,
+the header keeps working and nothing here has to change. But moving the page back to the
+header BEFORE the edge allows it will break every poll again, silently, and no TestClient
+test will notice - TestClient does not do CORS. The browser-level check that does notice
+is a stub API answering OPTIONS exactly like the deployed edge; it showed six preflights
+and zero polls with the header, and zero preflights and five polls with ?tok=."""
 import os
 import sys
 

@@ -16,6 +16,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -196,6 +197,42 @@ def host_allowed(host: str) -> bool:
     return False
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def redirect_checked(url: str) -> str:
+    """Follow the redirect chain one hop at a time and refuse a hop that leaves the
+    supported hosts. yt-dlp follows redirects on its own, so without this a supported
+    host with an open redirect (a share link, a tracking link) could make the server
+    fetch an address of someone else's choosing. A host that answers without a
+    redirect, or refuses a HEAD, is left exactly as it was."""
+    cur = url
+    opener = urllib.request.build_opener(_NoRedirect)
+    for _ in range(6):
+        try:
+            req = urllib.request.Request(cur, method="HEAD",
+                                         headers={"User-Agent": "Mozilla/5.0 (compatible; MediaForge)"})
+            opener.open(req, timeout=12)
+            return cur
+        except urllib.error.HTTPError as exc:
+            loc = exc.headers.get("Location") if exc.headers else None
+            if not loc:
+                return cur
+        except HTTPException:
+            raise
+        except Exception:  # noqa: BLE001  no HEAD support: leave the url to yt-dlp
+            return cur
+        nxt = urllib.parse.urljoin(cur, loc)
+        host = (urlparse(nxt).hostname or "").lower()
+        if not host_allowed(host):
+            raise HTTPException(status_code=400,
+                                detail="That link redirects to a site this app does not support.")
+        cur = nxt
+    return cur
+
+
 def clean_url(url: str) -> str:
     """Validate a user-supplied link: http(s) only, allowlisted platform only."""
     url = (url or "").strip()
@@ -219,7 +256,7 @@ def clean_url(url: str) -> str:
         raise HTTPException(status_code=400,
                             detail="That site is not supported. Paste a YouTube, Instagram, "
                                    "TikTok, Facebook, X, Twitch or SoundCloud link.")
-    return url
+    return redirect_checked(url)
 
 
 def ytdlp_message(exc: Exception) -> str:

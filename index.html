@@ -395,6 +395,15 @@ function stallVerdict(j, lastAt, now) {
   return { stage: stage, quietFor: quietFor, limit: limit };
 }
 
+/* One line carries everything this page says: the progress, the verdicts and the outcome.
+   That means a routine progress update can land on top of "the server stopped answering"
+   and leave the page looking idle while nothing is happening. A verdict now holds the line
+   for eight seconds; a completion or a new attempt still takes it immediately. */
+let verdictHoldUntil = 0;
+const sayVerdict = (text) => { el.jmeta.textContent = text; verdictHoldUntil = Date.now() + 8000; };
+const sayLine = (text) => { if (Date.now() < verdictHoldUntil) return; el.jmeta.textContent = text; };
+const sayNow = (text) => { verdictHoldUntil = 0; el.jmeta.textContent = text; };
+
 const fmtSize = (b) => {
   if (b === 0) return '0 B';
   if (!b) return 'size unknown';
@@ -531,7 +540,7 @@ async function start(item) {
   jobToken = null;
   lastMoveAt = Date.now(); lastMoveKey = ''; lastOkAt = Date.now(); lostContact = false; stalled = false;
   dlMark = null; dlSpeed = 0;
-  el.jmeta.textContent = item.label + ' · ' + fmtSize(item.size);
+  sayNow(item.label + ' · ' + fmtSize(item.size));
   try {
     // three goes with a pause: covers both the cold free host and the random refusal
     const got = await fetchJson(API + '/api/start', {
@@ -549,9 +558,9 @@ async function start(item) {
     el.job.scrollIntoView({ behavior:'smooth', block:'nearest' });
   } catch (err) {
     el.stage.textContent = 'Failed';
-    el.jmeta.textContent = /Failed to fetch|NetworkError/i.test(String(err.message || err))
+    sayNow(/Failed to fetch|NetworkError/i.test(String(err.message || err))
       ? 'Could not reach the server. It sleeps when idle; tap Try again.'
-      : errLine(err.message || err, 'The server could not start this download. Tap Try again.');
+      : errLine(err.message || err, 'The server could not start this download. Tap Try again.'));
   }
 }
 
@@ -562,7 +571,7 @@ async function poll() {
     if (r.status === 404 || r.status === 403) {
       clearInterval(timer);
       el.stage.textContent = 'That download is gone';
-      el.jmeta.textContent = 'The server restarted while it was working (the free plan does that). Start it again.';
+      sayVerdict('The server restarted while it was working (the free plan does that). Start it again.');
       el.retry.classList.remove('hidden');
       return;
     }
@@ -574,7 +583,7 @@ async function poll() {
       clearInterval(timer);
       timer = setInterval(poll, 1500);
       el.retry.classList.add('hidden');
-      el.jmeta.textContent = 'Back in contact with the server.';
+      sayNow('Back in contact with the server.');
     }
     const key = j.stage + '|' + Math.round(j.progress || 0) + '|' + (j.downloaded || 0);
     const wasStalled = stalled;
@@ -593,9 +602,9 @@ async function poll() {
       clearInterval(timer);
       stalled = true;
       el.stage.textContent = 'Stalled';
-      el.jmeta.textContent = 'The server has not moved for ' + fmtWait(stall.quietFor / 1000)
+      sayVerdict('The server has not moved for ' + fmtWait(stall.quietFor / 1000)
         + ' — it looks stuck at ' + (stall.stage || 'working') + ', not still working. Tap Try again to start it over, '
-        + 'or leave this open: the page keeps checking, and if the file arrives it will show up here.';
+        + 'or leave this open: the page keeps checking, and if the file arrives it will show up here.');
       el.retry.classList.remove('hidden');
       clearInterval(timer);
       timer = setInterval(poll, STALL_POLL_MS);
@@ -617,9 +626,9 @@ async function poll() {
       }
       if (!dlMark || now - dlMark.t > 3000) dlMark = { t: now, bytes: got };
       const left = dlSpeed > 0 ? (j.total - got) / dlSpeed : 0;
-      el.jmeta.textContent = fmtSize(got) + ' of ' + fmtSize(j.total)
+      sayLine(fmtSize(got) + ' of ' + fmtSize(j.total)
         + (dlSpeed ? ' · ' + fmtSize(dlSpeed) + '/s' : '')
-        + (left > 2 ? ' · about ' + fmtWait(left) + ' left' : '');
+        + (left > 2 ? ' · about ' + fmtWait(left) + ' left' : ''));
     }
     // a bar that sits still has to say why: how long it has been going, and how
     // much is left once the server can measure it
@@ -627,14 +636,14 @@ async function poll() {
       const secs = j.started ? Math.max(0, Math.round(Date.now() / 1000 - j.started)) : 0;
       const left = j.eta ? 'about ' + fmtWait(j.eta) + ' left' : fmtWait(secs) + ' so far';
       const label = lastPick ? String(lastPick.label || '').split(' · ')[0] : '';
-      el.jmeta.textContent = (j.stage === 'converting' && label ? 'Making ' + label + ' · ' : '') + left;
+      sayLine((j.stage === 'converting' && label ? 'Making ' + label + ' · ' : '') + left);
     }
     if (j.stage === 'done') {
       clearInterval(timer);
       el.fill.style.width = '100%'; el.pct.textContent = '100%';
       el.stage.textContent = 'Ready';
-      el.jmeta.textContent = (j.filename || 'file') + ' · ' + fmtSize(j.size)
-        + (wasStalled ? ' · the server was slower than the page expected, but it finished' : '');
+      sayNow((j.filename || 'file') + ' · ' + fmtSize(j.size)
+        + (wasStalled ? ' · the server was slower than the page expected, but it finished' : ''));
       el.dl.classList.remove('hidden');
       el.dltip.classList.remove('hidden');
       el.dlalt.classList.add('hidden');
@@ -642,7 +651,7 @@ async function poll() {
     if (j.stage === 'error') {
       clearInterval(timer);
       el.stage.textContent = 'That did not work';
-      el.jmeta.textContent = errLine(j.error, 'The server could not prepare this file. Tap Try again, or pick another quality.');
+      sayVerdict(errLine(j.error, 'The server could not prepare this file. Tap Try again, or pick another quality.'));
       // a refusal at job level is worth one automatic restart before asking the person
       if (!window.__autoRetried && /not a bot|robot|LOGIN_REQUIRED|sign in to confirm/i.test(String(j.error || '')) && lastPick) {
         window.__autoRetried = 1;
@@ -657,9 +666,9 @@ async function poll() {
     if (lost && !lostContact) {
       lostContact = true;
       el.stage.textContent = 'Lost contact';
-      el.jmeta.textContent = 'The page has not reached the server for ' + fmtWait(lost.quietFor / 1000)
+      sayVerdict('The page has not reached the server for ' + fmtWait(lost.quietFor / 1000)
         + '. It may have restarted or still be waking. Tap Try again, or leave this open: the page keeps trying, '
-        + 'and the file will appear here if the server comes back with it.';
+        + 'and the file will appear here if the server comes back with it.');
       el.retry.classList.remove('hidden');
       clearInterval(timer);
       timer = setInterval(poll, STALL_POLL_MS);

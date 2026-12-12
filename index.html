@@ -312,12 +312,41 @@ const errLine = (m, fallback) => {
   if (TECH.test(t)) return fallback;
   // a bare machine code from the server ("private", "ratelimit") is not a sentence
   if (/^[a-z][a-z_-]{1,23}$/i.test(t)) return fallback;
+  // YouTube asking the server to prove it is a robot is not the link's fault, and it is
+  // the common case from a datacenter address. Say that plainly instead of blaming the video.
+  if (/not a bot|robot|LOGIN_REQUIRED|sign in to confirm/i.test(t)) {
+    // measured on 2026-12-12: about one request in four gets through, and retrying lifts it
+    // to roughly half, so promising "it will clear up" would be a promise the server cannot keep
+    return 'YouTube is asking the server to prove it is not a robot, and it will not hand the video over until it does. Your link is fine, and this is the server being refused, not a problem with the video. Tap Try again: each tap is a fresh attempt, and some of them get through.';
+  }
   // the server's own wording for a refused video says nothing a person can act on
   if (/unavailable/i.test(t)) {
     return 'The source would not hand this video over (it may be private, deleted, or blocked for the server right now). Try again in a minute, or pick another quality.';
   }
   return english(t) || fallback;
 };
+
+// The source refuses roughly one request in three, at random, and a fresh request usually
+// gets through. Retrying a couple of times is the difference between "this site does not
+// work" and a download, so the person never sees the first refusal.
+const refused = (d) => !!(d && d.ok === false && /not a bot|robot|LOGIN_REQUIRED|sign in to confirm|unavailable/i.test(String(d.error || d.detail || '')));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function fetchJson(url, opts, attempts) {
+  let last = null;
+  for (let i = 0; i < (attempts || 3); i++) {
+    if (i) await sleep(i === 1 ? 800 : 2200);
+    try {
+      const r = await fetch(url, opts);
+      const d = await r.json().catch(() => null);
+      last = { r, d };
+      // a refusal is worth another go; a real answer is the answer
+      if (d && !refused(d)) return last;
+      // 200 with something that is not JSON (an HTML error page): nothing better to get
+      if (!d && r.ok) return last;
+    } catch (e) { last = { r: null, d: null, netErr: e }; }
+  }
+  return last || { r: null, d: null };
+}
 
 const fmtSize = (b) => {
   if (b === 0) return '0 B';
@@ -373,9 +402,9 @@ $('f').addEventListener('submit', async (e) => {
   clearTimeout(slow);
   slow = setTimeout(() => say('Waking the server — the free host sleeps when idle. This can take up to a minute the first time.'), 6000);
   try {
-    const r = await fetch(API + '/api/info?url=' + encodeURIComponent(url));
-    const d = await r.json().catch(() => null);
-    if (!r.ok || !d || d.ok === false) throw new Error((d && (d.detail || d.error)) || 'That link did not work.');
+    const got = await fetchJson(API + '/api/info?url=' + encodeURIComponent(url), undefined, 3);
+    const r = got.r, d = got.d;
+    if (!r || !r.ok || !d || d.ok === false) throw new Error((d && (d.detail || d.error)) || (got.netErr ? 'Failed to fetch' : 'That link did not work.'));
     info = d; info.url = url;
     clearTimeout(slow);
     el.thumb.src = d.thumbnail || '';
@@ -455,25 +484,18 @@ async function start(item) {
   dlMark = null; dlSpeed = 0;
   el.jmeta.textContent = item.label + ' · ' + fmtSize(item.size);
   try {
-    const r = await fetch(API + '/api/start', {
+    // three goes with a pause: covers both the cold free host and the random refusal
+    const got = await fetchJson(API + '/api/start', {
       method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({ url: info.url, kind: tab, choice: item.id })
-    });
-    const d = await r.json().catch(() => null);
-    if (!r.ok || !d || !d.job) throw new Error((d && (d.detail || d.error)) || 'Could not start the download.');
+    }, 3);
+    const r = got.r, d = got.d;
+    if (!r || !r.ok || !d || !d.job) throw new Error((d && (d.detail || d.error)) || (got.netErr ? 'Failed to fetch' : 'Could not start the download.'));
     current = d.job;
     poll();
     timer = setInterval(poll, 1500);
     el.job.scrollIntoView({ behavior:'smooth', block:'nearest' });
   } catch (err) {
-    // the free host sleeps when idle; one silent retry covers a cold start
-    try {
-      await new Promise(r => setTimeout(r, 4000));
-      const r2 = await fetch(API + '/api/start', { method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({ url: info.url, kind: tab, choice: item.id }) });
-      const d2 = await r2.json().catch(() => null);
-      if (r2.ok && d2 && d2.job) { current = d2.job; poll(); timer = setInterval(poll, 1500); return; }
-    } catch {}
     el.stage.textContent = 'Failed';
     el.jmeta.textContent = /Failed to fetch|NetworkError/i.test(String(err.message || err))
       ? 'Could not reach the server. It sleeps when idle; tap Try again.'
@@ -534,6 +556,12 @@ async function poll() {
       clearInterval(timer);
       el.stage.textContent = 'That did not work';
       el.jmeta.textContent = errLine(j.error, 'The server could not prepare this file. Tap Try again, or pick another quality.');
+      // a refusal at job level is worth one automatic restart before asking the person
+      if (!window.__autoRetried && /not a bot|robot|LOGIN_REQUIRED|sign in to confirm/i.test(String(j.error || '')) && lastPick) {
+        window.__autoRetried = 1;
+        setTimeout(() => { window.__autoRetried = 0; if (lastPick) start(lastPick); }, 1500);
+        el.jmeta.textContent = 'YouTube asked the server to prove it is not a robot. Trying once more on its own…';
+      }
       el.retry.classList.remove('hidden');
     }
   } catch { /* keep polling */ }

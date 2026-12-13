@@ -23,6 +23,32 @@ Streams are fetched in byte ranges. A single long request to the video CDN crawl
 
 The engine is not publicly usable. Every `/api` call must carry a key that only the Worker holds, the Worker only answers requests whose origin is the page, and requests are rate limited per address. The one exception is the finished file: a browser's download manager cannot attach headers, so `/api/file/<job id>` is open to whoever holds the random 32-character id, and that file is deleted an hour after it is made.
 
+## Where it runs
+
+The page and the engine are in this one repository.
+
+| Piece | Files | Runs on |
+| --- | --- | --- |
+| Page | `index.html`, `about.html`, `manifest.webmanifest`, `sw.js`, the icons | GitHub Pages, built from the `gh-pages` branch |
+| Engine | `app.py`, `yt_inner.py`, `requirements.txt`, `Procfile`, `engine/` | three hosts behind the Worker: Render, plus two Reverhost apps |
+| Resolver | the Cloudflare Worker `downloadforge-edge` | Cloudflare, configured in its own dashboard |
+
+All three engines build from this repository's `main` branch. Render builds
+`main` itself and redeploys on every push; the two Reverhost apps run
+`engine/Dockerfile`, which downloads the engine files from `main` at build time.
+`engine/README.md` holds each host's address and build settings.
+
+To see which commit an engine is running, ask it:
+
+```bash
+curl -s https://mediaforge-api-th5n.onrender.com/health
+# {"ok":true,"ffmpeg":true,"code":"f24a60db2514"}
+```
+
+The `mediaforge-api` repository was the engine's first home on 7 December 2026
+and `downloadforge-standby3` was a Dockerfile-only mirror; neither is built by
+any host any more, and the engine lives here.
+
 ## Running it yourself
 
 The engine:
